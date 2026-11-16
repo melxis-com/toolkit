@@ -1,0 +1,19 @@
+{
+  "name": "melxis-com-toolkit",
+  "owner": {
+    "name": "Melxis",
+    "email": "support@melxis.com"
+  },
+  "metadata": {
+    "description": "Coupled memory and tasks for AI agents — Mels guide Tasks, completed Tasks feed Mels back",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "melxis",
+      "source": "./agent-plugin",
+      "description": "Memory and tasks that feed each other — Mels capture decisions, Tasks track work, and completed Tasks return insights to Mels so the next agent picks up the thread",
+      "version": "0.10.0"
+    }
+  ]
+}

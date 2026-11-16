@@ -5,7 +5,7 @@ name: Test
 # The tests in scripts/lib/*.test.mjs are this repository's regression guard:
 # they pin the recall flow that the four session-start paths must agree on, the
 # tool-name matching that decides whether a session is nagged to recover
-# context, and the version agreement across the three client manifests. Until
+# context, and the version agreement across the client manifests. Until
 # now nothing ran them automatically — a release could ship a drifted manifest
 # or a silently disabled hook as long as no one ran `node --test` by hand.
 #
@@ -45,8 +45,8 @@ jobs:
 
       - name: Syntax-check the hook entry points
         run: |
-          for f in scripts/*.mjs; do node --check "$f"; done
-          sh -n scripts/run-hook.sh
+          for f in agent-plugin/scripts/*.mjs agent-plugin/scripts/lib/*.mjs scripts/*.mjs; do node --check "$f"; done
+          sh -n agent-plugin/scripts/run-hook.sh
 
     strategy:
       fail-fast: false

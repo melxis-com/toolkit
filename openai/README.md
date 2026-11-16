@@ -41,7 +41,7 @@ LICENSE
 NOTICE
 ```
 
-Root `plugin.json` is derived from `.codex-plugin/plugin.json` and `openai/review.json`. It declares the portable Agent Plugins schema. Listing fields are in `extensions.com.openai.interface`; review cases are an inline object in `extensions.com.openai.review`; onboarding points to `./skills/setup/SKILL.md`. Root `mcp.json` declares its own portable schema and the existing hosted endpoint using `streamable-http`. The ordinary `.mcp.json` retains its existing `http` transport.
+The skills are read from `agent-plugin/skills/` in the repository and packaged at `skills/`. Root `plugin.json` is derived from `.codex-plugin/plugin.json` and `openai/review.json`. It declares the portable Agent Plugins schema. Listing fields are in `extensions.com.openai.interface`; review cases are an inline object in `extensions.com.openai.review`; onboarding points to `./skills/setup/SKILL.md`. Root `mcp.json` declares its own portable schema and the existing hosted endpoint using `streamable-http`. The ordinary `.mcp.json` retains its existing `http` transport.
 
 The archive contains exactly three discoverable skills, each self-contained. Markdown references must resolve to allowlisted files inside the archive. Local hooks, scripts, `AGENTS.md`, marketplace manifests, `apps`, `.app.json`, build/test schema fixtures and unlisted files are excluded. The package carries the version in `.codex-plugin/plugin.json`, the same as the Claude and Codex plugins.
 

@@ -8,10 +8,10 @@ import {
   hasTaskWriteAfterIndex, findTurnStartIndex, findLastCaptureAnchorIndex,
   findLastSubstantialProgressIndex, extractOperationCheckpoints,
   findLastEntryIndexMatching,
-} from './melxis-hook.mjs';
+} from '../../agent-plugin/scripts/lib/melxis-hook.mjs';
 import {
   shouldInjectBootstrap, shouldInjectDirective, shouldInjectCheckpointRecovery,
-} from '../on_user_prompt_submit.mjs';
+} from '../../agent-plugin/scripts/on_user_prompt_submit.mjs';
 
 const prompt = 'please continue';
 const nag = '[melxis] Recent transcript context does not show Melxis context recovery.';
@@ -86,7 +86,7 @@ for (const [format, { message, hook, call }] of Object.entries(formats)) {
       for (const recovered of [false, true]) {
         if (recovered) entries.push(call('hive_context_get', { hive_id: 'hive-1' }));
         writeFileSync(path, entries.map(e => JSON.stringify(e)).join('\n') + '\n');
-        const result = spawnSync(process.execPath, ['scripts/on_user_prompt_submit.mjs'], {
+        const result = spawnSync(process.execPath, ['agent-plugin/scripts/on_user_prompt_submit.mjs'], {
           cwd: new URL('../..', import.meta.url), encoding: 'utf8',
           input: JSON.stringify({ prompt, transcript_path: path }),
         });
@@ -241,7 +241,7 @@ test('executable hook reports unavailable and malformed logs without asking for 
     const malformed = join(dir, 'malformed.jsonl');
     writeFileSync(malformed, 'not json\n');
     for (const path of [null, join(dir, 'missing.jsonl'), malformed]) {
-      const result = spawnSync(process.execPath, ['scripts/on_user_prompt_submit.mjs'], {
+      const result = spawnSync(process.execPath, ['agent-plugin/scripts/on_user_prompt_submit.mjs'], {
         cwd: new URL('../..', import.meta.url), encoding: 'utf8',
         input: JSON.stringify({ prompt, transcript_path: path }),
       });

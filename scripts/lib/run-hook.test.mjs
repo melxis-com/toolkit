@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 // they are existence-checked + probed, so a miss degrades gracefully.
 
 const here = dirname(fileURLToPath(import.meta.url));
-const WRAPPER = join(here, '..', 'run-hook.sh');
+const WRAPPER = join(here, '..', '..', 'agent-plugin', 'scripts', 'run-hook.sh');
 const REAL_NODE = process.execPath;
 const REAL_NODE_DIR = dirname(REAL_NODE);
 

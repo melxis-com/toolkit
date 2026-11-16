@@ -1,6 +1,6 @@
 {
   "name": "melxis",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "One mind. Many AIs. — shared memory and tasks for AI agents",
   "author": {
     "name": "Melxis",
@@ -20,7 +20,7 @@
     "cross-session"
   ],
   "skills": [
-    "./skills"
+    "./agent-plugin/skills"
   ],
   "mcpServers": "./.mcp.json"
 }

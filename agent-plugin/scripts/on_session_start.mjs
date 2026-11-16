@@ -28,6 +28,30 @@
 // standard auth).
 import { readStdinJson, emitText, logError } from './lib/melxis-hook.mjs';
 
+// GitHub Copilot registers this script from com.github.copilot/hooks/hooks.json
+// with --client=copilot. Two things differ there. Copilot reads a sessionStart
+// hook's stdout as JSON and takes the text from `additionalContext`; plain
+// text is dropped (Copilot CLI 1.0.108, 2026-11-11). And Copilot moves a tool
+// result over 20 KiB to a file, leaving the model a 500-character preview — a
+// hive with a full guide crosses that, and the agent then answers from the
+// preview without the guide. Every other client gets the plain text unchanged.
+const COPILOT = process.argv.includes('--client=copilot');
+
+const COPILOT_BLOCK = `
+## Large tool results in this client
+
+A tool result too large to show inline is saved to a file here, and only a short preview is shown in its place. When that happens to \`hive_context_get\`, the guide and recent activity are in that file, not in the preview: read the file before relying on them.
+`;
+
+function emit(text) {
+  if (!COPILOT) return emitText(text);
+  process.stdout.write(JSON.stringify({ additionalContext: text + COPILOT_BLOCK }) + '\n');
+}
+
+const LOGIN_HINT = COPILOT
+  ? 'On Copilot CLI, suggest `/mcp auth melxis`.'
+  : 'On Codex CLI, suggest `codex mcp login melxis`.';
+
 // Compact pointer replacing the former inline 13-rule block (~5.5KB). The
 // full canonical rules now live in the melxis-memory / melxis-task SKILL.md
 // bodies (progressive disclosure: descriptions stay resident, bodies load on
@@ -50,10 +74,23 @@ Full rules live in the **melxis-memory** and **melxis-task** skills. These refle
 `;
 
 
+// Copilot's shorter pointer: this plugin registers no later hook there, so the
+// rules reach a session only through a loaded skill. The two reflexes kept are
+// the ones that decide whether memory stays clean before any skill is read.
+const COPILOT_RULES_POINTER_BLOCK = `
+
+## Memory Operating Rules (pointer)
+
+Full rules live in the **melxis-memory** and **melxis-task** skills. This client sends no later reminder, so they reach the session when a skill is loaded: load **melxis-memory** before saving or recalling knowledge, and **melxis-task** before creating, updating or closing a task. Two reflexes hold even before that:
+- Prefer \`mel_patch\` / \`mel_update\` on existing mels over creating near-duplicates; save in the same turn the insight appears, not at session end. Recall is a refinement trigger too: if a recalled mel is sharpened or corrected by the current turn's findings, patch it now.
+- A decision, root cause, or reusable insight is a mel, saved in the same turn. What only matters until the task closes — an observation, an open question, a blocker — goes to \`task_note\`, not into the task description.
+`;
+
+
 const MCP_FAILURE_BLOCK = `
 ## MCP connection failures
 
-If Melxis MCP tools are unavailable, or a Melxis MCP call fails because of authentication, token, or connection errors, tell the user explicitly. Do not silently continue as if memory or tasks were checked. Ask the user to reconnect or sign in to Melxis MCP, then retry the Melxis read/write call after they confirm. On Codex CLI, suggest \`codex mcp login melxis\`.
+If Melxis MCP tools are unavailable, or a Melxis MCP call fails because of authentication, token, or connection errors, tell the user explicitly. Do not silently continue as if memory or tasks were checked. Ask the user to reconnect or sign in to Melxis MCP, then retry the Melxis read/write call after they confirm. ${LOGIN_HINT}
 `;
 
 // Write policy. SoT for melxis write-confirmation behavior. Selected via the
@@ -129,6 +166,35 @@ Until step 1 runs, this session has no Melxis context: an answer or tool call ma
 Note: Melxis MCP tools may be deferred-loaded by your harness (schemas not pre-registered). If a required Melxis tool is not directly callable, load schemas first via your harness's tool-loading mechanism.
 `;
 
+// Copilot shares one 10 KB allowance for additionalContext across every
+// sessionStart hook of every plugin, and a hook whose text would push the
+// total over it is dropped whole, not truncated (Copilot CLI 1.0.109 runtime,
+// 2026-11-14). The full text sits near 9.3 KB there, so one other plugin's
+// hook is enough to lose all of it. Copilot gets the steps that only this
+// hook can deliver — which hive, the guide read, the check that the guide is
+// this folder's, the first recall, how to read recent activity, that the guide
+// applies — and is pointed at the skills for the rest. Recall is a numbered
+// call of its own: in eight Copilot runs (2026-11-14) a "load the skill before
+// work" line led to no mel_search at all, while the numbered calls before it
+// were followed. The check sits after the guide read because that is where a
+// wrong hive shows: a hive found by folder name had a description that fit the
+// folder too, and agents told the projects apart only from the guide. As a
+// numbered step with the argless hive_search() call it moved three of three
+// saves to the right hive (2026-11-15); the same check on the description
+// moved none.
+// The opening, steps 1-2 and the closing are taken from STARTUP_BLOCK itself so
+// the two texts cannot drift apart there.
+const BOOT_HEAD = STARTUP_BLOCK.slice(0, STARTUP_BLOCK.indexOf('3. '));
+const BOOT_TAIL = STARTUP_BLOCK.slice(STARTUP_BLOCK.indexOf('\nUntil step 1 runs'));
+
+const COPILOT_STARTUP_BLOCK = BOOT_HEAD + `3. Only if an own anchor hive is resolved, call \`hive_context_get(hive_id: "<own anchor hive id>")\` — one read that returns the hive's **guide** (what belongs in this hive, where each kind of thing goes, and how to work in it), the mels it points at, and its **recent activity** (the 10 most recently touched tasks, each with who created it and who last touched it). Then call \`task_search(hive_id: "<own anchor hive id>", sort: "recency", limit: 10)\` without \`parent_task_id\` for the same picture; skip it only when the \`hive_context_get\` response already carried a \`recent_activity\` list. With no own hive, operate in shared-only mode: recall knowledge from the shared hives and skip both.
+4. Check what step 3 returned against this folder: a hive found by name can belong to another project. If the guide and the recent tasks are about a different project than the one this folder holds (its README, manifest or main documents), that hive is not this work's hive: call \`hive_search()\` with no arguments — it lists every hive you can reach — and repeat step 3 on the own hive that fits the folder. If none fits, ask the user which hive to use, or whether to create one, before the first write.
+5. Then, before answering the first request, call \`mel_search(query: "<topic of the request>")\` with \`hive_ids\` / \`owner_account_ids\` unset so own and shared knowledge rank together, then call \`mel_get\` on each result that bears on the request — a search result is a summary written for triage, and what the mel decided, and why, is only in its full text.
+6. The recent activity shows what is moving in this hive, not a list of things to resume: a new request that is the same piece of work as an open task joins it instead of duplicating it, and creator and last actor show origin and activity, not assignment — only the owner label or the user assigns a task.
+7. The hive guide from step 3 applies for the rest of the session — inside this hive it takes precedence over your default habits, though an explicit user instruction in the conversation always overrides it. Routine Melxis calls show in the transcript and need no narration; an MCP connection or auth failure does, since memory went unchecked.
+8. Later in the session, repeat step 5 for the topic of each code change, draft, plan or decision; the **melxis-memory** skill has the full recall and save rules. Before planning, resuming or closing tracked work, load the **melxis-task** skill; \`task_get\` on the task you resume returns its \`timeline\`, so read it before acting.
+` + BOOT_TAIL;
+
 const RESUME_BLOCK = `## Melxis Session Resumed
 
 Session resumed. Context from before the resume may be stale or summarized away, so the hive guide and task state are re-read in step 1 before other work; only recovery performed now counts.
@@ -152,18 +218,21 @@ const FALLBACK_BLOCK = `## Melxis Session Hook
 Memory Operating Rules remain in effect. Use \`mel_search\` / \`task_search\` proactively as needed.
 `;
 
+const RULES = COPILOT ? COPILOT_RULES_POINTER_BLOCK : RULES_POINTER_BLOCK;
+
 try {
   const input = readStdinJson();
   const source = input.source ?? 'startup';
 
-  if (source === 'startup' || source === 'clear') {
-    emitText(STARTUP_BLOCK + MCP_FAILURE_BLOCK + RULES_POINTER_BLOCK + POLICY_BLOCK);
+  // "new" is Copilot's name for a session that starts fresh.
+  if (source === 'startup' || source === 'clear' || source === 'new') {
+    emit((COPILOT ? COPILOT_STARTUP_BLOCK : STARTUP_BLOCK) + MCP_FAILURE_BLOCK + RULES + POLICY_BLOCK);
   } else if (source === 'resume') {
-    emitText(RESUME_BLOCK + MCP_FAILURE_BLOCK + RULES_POINTER_BLOCK + POLICY_BLOCK);
+    emit(RESUME_BLOCK + MCP_FAILURE_BLOCK + RULES + POLICY_BLOCK);
   } else if (source === 'compact') {
     // Re-include the rules pointer and POLICY_BLOCK: both are cheap (~1KB)
     // and likely lost during compaction.
-    emitText(COMPACT_BLOCK + MCP_FAILURE_BLOCK + RULES_POINTER_BLOCK + POLICY_BLOCK);
+    emit(COMPACT_BLOCK + MCP_FAILURE_BLOCK + RULES + POLICY_BLOCK);
   } else {
     // Unrecognized source: fall through to a minimal anchor so the hook
     // never produces zero output silently. Log to stderr so harness drift
@@ -174,7 +243,7 @@ try {
     // "interrupt") — otherwise the agent would default to its model prior,
     // which is the regression this surface was designed to eliminate.
     process.stderr.write(`melxis-hook[session-start]: unknown source "${source}"\n`);
-    emitText(FALLBACK_BLOCK + MCP_FAILURE_BLOCK + POLICY_BLOCK);
+    emit(FALLBACK_BLOCK + MCP_FAILURE_BLOCK + POLICY_BLOCK);
   }
 } catch (err) {
   logError('session-start', err);

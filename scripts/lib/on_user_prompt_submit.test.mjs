@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { hasActiveMelxisTask } from './melxis-hook.mjs';
+import { hasActiveMelxisTask } from '../../agent-plugin/scripts/lib/melxis-hook.mjs';
 import {
   buildAdditionalContext,
   collectMatches,
@@ -12,7 +12,7 @@ import {
   shouldInjectBootstrap,
   shouldInjectCheckpointRecovery,
   shouldInjectDirective,
-} from '../on_user_prompt_submit.mjs';
+} from '../../agent-plugin/scripts/on_user_prompt_submit.mjs';
 
 function toolUseEntry(name, input) {
   return { message: { role: 'assistant', content: [{ type: 'tool_use', name, input }] } };
@@ -27,7 +27,7 @@ function runWithEmptyTranscript(prompt) {
   try {
     const path = join(dir, 'transcript.jsonl');
     writeFileSync(path, '');
-    return spawnSync(process.execPath, ['scripts/on_user_prompt_submit.mjs'], {
+    return spawnSync(process.execPath, ['agent-plugin/scripts/on_user_prompt_submit.mjs'], {
       cwd: new URL('../..', import.meta.url), encoding: 'utf8',
       input: JSON.stringify({ prompt, transcript_path: path }),
     });
@@ -639,8 +639,8 @@ test('shouldInjectCheckpointRecovery: budget counts only nags after the latest b
 // The wording may differ between them; the shape of the calls may not.
 test('bootstrap: SessionStart and UserPromptSubmit prescribe the same recall steps', () => {
   const here = new URL('.', import.meta.url).pathname;
-  const sessionStart = readFileSync(join(here, '..', 'on_session_start.mjs'), 'utf8');
-  const userPrompt = readFileSync(join(here, '..', 'on_user_prompt_submit.mjs'), 'utf8');
+  const sessionStart = readFileSync(join(here, '..', '..', 'agent-plugin', 'scripts', 'on_session_start.mjs'), 'utf8');
+  const userPrompt = readFileSync(join(here, '..', '..', 'agent-plugin', 'scripts', 'on_user_prompt_submit.mjs'), 'utf8');
 
   const REQUIRED = [
     // the guide, the mels it points at and the recent activity come back in one
@@ -710,8 +710,8 @@ test('the own-anchor condition precedes the hive_context_get call', () => {
   const unescape = (s) => s.replaceAll('\\`', '`');
   const GATE = /only if (step 2 resolved an own anchor hive|an own anchor hive is resolved)/i;
 
-  const sessionStart = unescape(readFileSync(join(here, '..', 'on_session_start.mjs'), 'utf8'));
-  const userPrompt = unescape(readFileSync(join(here, '..', 'on_user_prompt_submit.mjs'), 'utf8'));
+  const sessionStart = unescape(readFileSync(join(here, '..', '..', 'agent-plugin', 'scripts', 'on_session_start.mjs'), 'utf8'));
+  const userPrompt = unescape(readFileSync(join(here, '..', '..', 'agent-plugin', 'scripts', 'on_user_prompt_submit.mjs'), 'utf8'));
 
   const blocks = [
     ...['STARTUP_BLOCK', 'RESUME_BLOCK', 'COMPACT_BLOCK'].map((name) => {
@@ -741,10 +741,10 @@ test('the own-anchor condition precedes the hive_context_get call', () => {
 // RULES_POINTER_BLOCK, which the source appends on all four paths.
 test('the cue to write the guide reaches the startup, resume and compact paths alike', () => {
   const here = new URL('.', import.meta.url).pathname;
-  const sessionStart = readFileSync(join(here, '..', 'on_session_start.mjs'), 'utf8');
+  const sessionStart = readFileSync(join(here, '..', '..', 'agent-plugin', 'scripts', 'on_session_start.mjs'), 'utf8');
 
   for (const source of ['startup', 'resume', 'compact', 'clear']) {
-    const { stdout: out } = spawnSync(process.execPath, [join(here, '..', 'on_session_start.mjs')], {
+    const { stdout: out } = spawnSync(process.execPath, [join(here, '..', '..', 'agent-plugin', 'scripts', 'on_session_start.mjs')], {
       input: JSON.stringify({ source }),
       encoding: 'utf8',
     });
@@ -798,7 +798,7 @@ test('the no-fitting-hive cue reaches all four recovery paths', () => {
   ];
 
   for (const source of ['startup', 'resume', 'compact', 'clear']) {
-    const { stdout: out } = spawnSync(process.execPath, [join(here, '..', 'on_session_start.mjs')], {
+    const { stdout: out } = spawnSync(process.execPath, [join(here, '..', '..', 'agent-plugin', 'scripts', 'on_session_start.mjs')], {
       input: JSON.stringify({ source }),
       encoding: 'utf8',
     });
@@ -809,7 +809,7 @@ test('the no-fitting-hive cue reaches all four recovery paths', () => {
 
   // The fourth path: the UserPromptSubmit reminder, checked as its own block so
   // a copy that only sits elsewhere in the file cannot stand in for it.
-  const userPrompt = readFileSync(join(here, '..', 'on_user_prompt_submit.mjs'), 'utf8');
+  const userPrompt = readFileSync(join(here, '..', '..', 'agent-plugin', 'scripts', 'on_user_prompt_submit.mjs'), 'utf8');
   const start = userPrompt.indexOf('const BOOTSTRAP_TEMPLATE = `');
   assert.ok(start >= 0, 'on_user_prompt_submit.mjs has no BOOTSTRAP_TEMPLATE');
   const bootstrap = userPrompt.slice(start, userPrompt.indexOf('\n`;', start)).replaceAll('\\`', '`');

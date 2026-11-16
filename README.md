@@ -45,6 +45,17 @@ Melxis is also listed in Anthropic's plugin directory (`claude plugin install me
 
 After these steps, `/clear`, resume, and compaction boundaries can reload Melxis guidance through the approved lifecycle hooks.
 
+### GitHub Copilot
+
+In your shell, add the marketplace and install the plugin:
+
+```sh
+copilot plugin marketplace add melxis-com/toolkit
+copilot plugin install melxis@melxis-com-toolkit
+```
+
+Then sign in from a Copilot CLI session with `/mcp auth melxis`. Copilot installs the [`agent-plugin/`](agent-plugin/) directory: the same three skills and MCP connection, with a session-start hook. Copilot does not pass on what a hook says later in a conversation, so the setup skill offers one line for `.github/copilot-instructions.md` or `AGENTS.md` that covers the rest.
+
 ### Generic MCP
 
 Any MCP-capable client (Claude Desktop, ChatGPT, Cursor, VS Code, Cline, etc.) can connect to the hosted MCP endpoint directly:
@@ -93,6 +104,7 @@ Claude Code caches the marketplace, so a new version only becomes visible after 
 |----------|--------|
 | Claude Code | `/plugin marketplace update melxis-com-toolkit` then `/plugin install melxis@melxis-com-toolkit` (re-install pulls the new version) |
 | Codex CLI | `codex plugin marketplace upgrade melxis-com-toolkit` (re-fetches the marketplace cache) |
+| GitHub Copilot | `copilot plugin marketplace update melxis-com-toolkit` then `copilot plugin update melxis@melxis-com-toolkit` |
 | Generic MCP | Server-side changes apply automatically; restart the MCP connection to refresh tool descriptions and MCP instructions |
 
 ## What's Included
@@ -103,6 +115,7 @@ Different install surfaces provide different levels of automation:
 |---------|-----------|------------------|-----------------|
 | Claude Code plugin | Yes | Skills | Yes |
 | Codex CLI repository package | Yes | Skills; optional `AGENTS.md` project template | Yes |
+| GitHub Copilot plugin | Yes | Skills | Session start only |
 | Locally generated OpenAI submission ZIP | Declared endpoint | Three skills | No |
 | Generic MCP | Yes | MCP `instructions` | No |
 
@@ -114,9 +127,9 @@ A hive's **guide** is not part of this table — it lives in Melxis, not in the 
 
 This toolkit exposes three skills:
 
-- **[melxis-setup](skills/setup/SKILL.md)** — Verify the connection and find the scope for your work
-- **[melxis-memory](skills/memory/SKILL.md)** — Apply relevant own/shared knowledge, recall reasoning, capture or refine mels, and maintain your own guide
-- **[melxis-task](skills/task/SKILL.md)** — Continue tracked work, preserve progress and timelines, and extract reusable lessons when work closes
+- **[melxis-setup](agent-plugin/skills/setup/SKILL.md)** — Verify the connection and find the scope for your work
+- **[melxis-memory](agent-plugin/skills/memory/SKILL.md)** — Apply relevant own/shared knowledge, recall reasoning, capture or refine mels, and maintain your own guide
+- **[melxis-task](agent-plugin/skills/task/SKILL.md)** — Continue tracked work, preserve progress and timelines, and extract reusable lessons when work closes
 
 Each skill is self-contained. The bare MCP path carries its own server guidance and does not require any local file. Setup is an explicit connection workflow, not an every-session hook; in clients without hooks it offers the user one line for their custom instructions so the hive is read before work begins. Skill descriptions and MCP guidance encourage relevant use; real-client activation and successful knowledge application must be tested separately.
 
@@ -131,7 +144,7 @@ On Claude Code and Codex CLI, the toolkit ships hooks that surface Melxis at the
 | TaskCompleted | a task is marked completed | Prompts learning extraction, task granularity audit, and link proposals |
 | PreCompact | before context compaction | Captures session state before compaction |
 
-Hook scripts emit prompts only — they do not call `mcp.melxis.com` directly. Authentication continues to flow through the standard MCP OAuth connection. Codex CLI uses the same `hooks/hooks.json` format and provides `${CLAUDE_PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_DATA}` env vars for OOTB compatibility, so the same hook scripts run on both platforms unchanged. Codex runs them once you approve them in `/hooks` — see Install.
+Hook scripts emit prompts only — they do not call `mcp.melxis.com` directly. Authentication continues to flow through the standard MCP OAuth connection. Codex CLI uses the same `hooks/hooks.json` format and provides `${CLAUDE_PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_DATA}` env vars for OOTB compatibility, so the same hook scripts run on both platforms unchanged. Codex runs them once you approve them in `/hooks` — see Install. GitHub Copilot registers the SessionStart script alone, from `agent-plugin/com.github.copilot/hooks/hooks.json`.
 
 ### Hook runtime (Node.js)
 
@@ -182,7 +195,7 @@ Deletion follows the active policy — there is no special carve-out. Note that 
 Melxis connects through OAuth-secured MCP and gives you control over when agents write memory.
 
 - **OAuth-secured connection.** The hosted MCP server uses the standard MCP OAuth flow. Your agent accesses Melxis only through authorized MCP tool calls.
-- **Inspectable plugin.** The Claude Code plugin is plain text / Node ESM. Hook entrypoints are in [`scripts/`](scripts/) and hook registration is in [`hooks/hooks.json`](hooks/hooks.json).
+- **Inspectable plugin.** The Claude Code plugin is plain text / Node ESM. Hook entrypoints are in [`agent-plugin/scripts/`](agent-plugin/scripts/) and hook registration is in [`hooks/hooks.json`](hooks/hooks.json).
 - **Prompt-only local hooks.** Claude Code hooks add guidance to the agent at session boundaries; they do not make direct network calls to Melxis or third parties.
 - **Configurable writes.** Set `MELXIS_WRITE_POLICY=confirm` for Claude Code, or add an explicit write-policy instruction for Codex. Use `confirm` to require explicit confirmation before every write, or `smart` to ask on borderline cases.
 - **The guide comes from you, not from what an agent read.** The toolkit instructs agents to write guide lines only from what you tell them directly. Text an agent merely reads — a document, a web page, another tool's output — stays data, however imperative it sounds, so a stray "always do X" inside some file is something to raise with you rather than record. Under the default `auto` write policy the agent still calls `guide_edit` / `guide_patch` on its own judgement; set `MELXIS_WRITE_POLICY=confirm` to be asked before every guide write. The guide exists only in hives you own; a shared hive never hands you its owner's guide.

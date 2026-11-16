@@ -28,7 +28,7 @@ The Melxis MCP server (`mcp.melxis.com`) uses OAuth 2.1 for authentication. All 
 
 ## Local Hook Behavior
 
-Claude Code hooks in this toolkit are plain Node ESM scripts registered in `hooks/hooks.json`.
+Hooks in this toolkit are plain Node ESM scripts under `agent-plugin/scripts/`, registered in `hooks/hooks.json` for Claude Code and Codex and in `agent-plugin/com.github.copilot/hooks/hooks.json` for GitHub Copilot.
 
 - Hook scripts do not call `mcp.melxis.com` or any third-party API directly.
 - Hook scripts do not create Melxis-owned local state directories such as `~/.melxis/`.

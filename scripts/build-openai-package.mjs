@@ -12,6 +12,11 @@ const INCLUDED = [
   'assets/melxis-icon.svg', 'LICENSE', 'NOTICE',
 ];
 const INPUTS = ['.codex-plugin/plugin.json', '.mcp.json', 'openai/review.json', ...INCLUDED];
+// The skills live under agent-plugin/ in the repository so one copy serves
+// every client; the package keeps them at skills/, where the directory expects
+// them.
+const SKILLS_SOURCE = './agent-plugin/skills/';
+const sourcePath = (rel) => (rel.startsWith('skills/') ? `agent-plugin/${rel}` : rel);
 const PLUGIN_SCHEMA = JSON.parse(readFileSync(new URL('./lib/fixtures/agent-plugins-1.0.0-plugin.schema.json', import.meta.url), 'utf8'));
 const MCP_SCHEMA = JSON.parse(readFileSync(new URL('./lib/fixtures/agent-plugins-1.0.0-mcp.schema.json', import.meta.url), 'utf8'));
 const IDENTITY = ['name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords'];
@@ -148,7 +153,7 @@ function portableInputs(inputs) {
   const source = parse(inputs.get('.codex-plugin/plugin.json'), 'source manifest');
   keys(source, [...IDENTITY, 'skills', 'mcpServers', 'interface'], 'source manifest');
   if (source.name !== 'melxis' || !/^\d+\.\d+\.\d+$/.test(source.version ?? '')) throw new Error('source manifest: preserve melxis identity and a release version');
-  if (source.skills !== './skills/' || source.mcpServers !== './.mcp.json') throw new Error('source manifest: unsupported skills or MCP source mapping');
+  if (source.skills !== SKILLS_SOURCE || source.mcpServers !== './.mcp.json') throw new Error('source manifest: unsupported skills or MCP source mapping');
   validateInterface(source.interface);
   const review = parse(inputs.get('openai/review.json'), 'review');
   validateReview(review);
@@ -214,7 +219,7 @@ function outputPath(source, output) {
 
 function build(source, output) {
   const root = realpathSync(source);
-  const inputs = new Map(INPUTS.map((rel) => [rel, sourceFile(root, rel)]));
+  const inputs = new Map(INPUTS.map((rel) => [rel, sourceFile(root, sourcePath(rel))]));
   for (const [rel, body] of inputs) noSecrets(body, rel);
   const files = portableInputs(inputs);
   validateFiles(files);

@@ -15,13 +15,13 @@ const ROOT_DIR = fileURLToPath(ROOT);
 const CLIENT_SURFACE_FILES = [
   'AGENTS.md',
   'README.md',
-  'scripts/on_session_start.mjs',
-  'scripts/on_stop.mjs',
-  'scripts/on_task_completed.mjs',
-  'scripts/on_user_prompt_submit.mjs',
-  'scripts/precompact-capture.mjs',
-  'skills/memory/SKILL.md',
-  'skills/task/SKILL.md',
+  'agent-plugin/scripts/on_session_start.mjs',
+  'agent-plugin/scripts/on_stop.mjs',
+  'agent-plugin/scripts/on_task_completed.mjs',
+  'agent-plugin/scripts/on_user_prompt_submit.mjs',
+  'agent-plugin/scripts/precompact-capture.mjs',
+  'agent-plugin/skills/memory/SKILL.md',
+  'agent-plugin/skills/task/SKILL.md',
 ];
 
 function readSurface() {
@@ -44,7 +44,7 @@ function readSurface() {
 // into a table of contents nobody could act on, and re-introducing that
 // vocabulary would reproduce the same failure under a new name.
 
-const memorySkill = () => readFileSync(join(ROOT_DIR, 'skills/memory/SKILL.md'), 'utf8');
+const memorySkill = () => readFileSync(join(ROOT_DIR, 'agent-plugin/skills/memory/SKILL.md'), 'utf8');
 
 // Control-surface wording that the guide replaced. General English ("a
 // narrower rule than", `Array.prototype.map`, "Map of Content") is untouched
@@ -269,7 +269,7 @@ test('client surface avoids create-first Melxis memory/task wording', () => {
 });
 
 test('UserPromptSubmit checkpoint recovery prefers existing mel refinement before creation', () => {
-  const text = readFileSync(join(ROOT_DIR, 'scripts/on_user_prompt_submit.mjs'), 'utf8');
+  const text = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_user_prompt_submit.mjs'), 'utf8');
 
   assert.match(text, /goes into an existing mel first/i);
   assert.match(text, /existing mel first \(\\?`mel_patch\\?` \/ \\?`mel_update\\?`\)/i);
@@ -277,7 +277,7 @@ test('UserPromptSubmit checkpoint recovery prefers existing mel refinement befor
 });
 
 test('UserPromptSubmit checkpoint recovery preserves evidence status for uncertain signals', () => {
-  const text = readFileSync(join(ROOT_DIR, 'scripts/on_user_prompt_submit.mjs'), 'utf8');
+  const text = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_user_prompt_submit.mjs'), 'utf8');
 
   assert.match(text, /a user report you can check now is checked first/i);
   assert.match(text, /carries \\?`user-reported\\?` \+ \\?`needs-verification\\?`/i);
@@ -285,7 +285,7 @@ test('UserPromptSubmit checkpoint recovery preserves evidence status for uncerta
 });
 
 test('UserPromptSubmit reminders prefer existing task before task_create', () => {
-  const text = readFileSync(join(ROOT_DIR, 'scripts/on_user_prompt_submit.mjs'), 'utf8');
+  const text = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_user_prompt_submit.mjs'), 'utf8');
 
   // the anchor is read against the hive's recent activity: join only an open
   // task that is the same work and not a teammate's; never reopen a closed one
@@ -296,8 +296,8 @@ test('UserPromptSubmit reminders prefer existing task before task_create', () =>
 });
 
 test('Session bootstrap and prompt recovery form a compact session brief', () => {
-  const sessionStart = readFileSync(join(ROOT_DIR, 'scripts/on_session_start.mjs'), 'utf8');
-  const userPrompt = readFileSync(join(ROOT_DIR, 'scripts/on_user_prompt_submit.mjs'), 'utf8');
+  const sessionStart = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_session_start.mjs'), 'utf8');
+  const userPrompt = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_user_prompt_submit.mjs'), 'utf8');
   for (const text of [sessionStart, userPrompt]) {
     assert.match(text, /session brief/i);
     assert.match(text, /hive_context_get/i);
@@ -360,7 +360,7 @@ test('AGENTS.md describes the same recall call sequence as the hooks', () => {
 test('melxis-task cross-references the hive guide', () => {
   // The guide governs task work too; this line is the only bridge from the
   // task skill to the hive's control surface, so its loss must fail loudly.
-  const taskSkill = readFileSync(join(ROOT_DIR, 'skills/task/SKILL.md'), 'utf8');
+  const taskSkill = readFileSync(join(ROOT_DIR, 'agent-plugin/skills/task/SKILL.md'), 'utf8');
   assert.match(taskSkill, /hive_context_get/);
   assert.match(taskSkill, /takes precedence over your default habits/);
 });
@@ -415,11 +415,11 @@ const CEILING_README = /what you say in the moment always comes first/i;
 
 const PRECEDENCE_CEILING = {
   'AGENTS.md': CEILING_PROSE,
-  'skills/memory/SKILL.md': CEILING_PROSE,
-  'skills/task/SKILL.md': CEILING_PROSE,
+  'agent-plugin/skills/memory/SKILL.md': CEILING_PROSE,
+  'agent-plugin/skills/task/SKILL.md': CEILING_PROSE,
   'README.md': CEILING_README,
-  'scripts/on_session_start.mjs': CEILING_SHORT,
-  'scripts/on_user_prompt_submit.mjs': CEILING_SHORT,
+  'agent-plugin/scripts/on_session_start.mjs': CEILING_SHORT,
+  'agent-plugin/scripts/on_user_prompt_submit.mjs': CEILING_SHORT,
 };
 
 /**
@@ -458,7 +458,7 @@ test('every restatement of the precedence claim carries its own ceiling', () => 
   const ceiling = new RegExp(CEILING_PROSE.source, 'gi');
   const violations = [];
 
-  for (const file of ['AGENTS.md', 'skills/memory/SKILL.md', 'skills/task/SKILL.md']) {
+  for (const file of ['AGENTS.md', 'agent-plugin/skills/memory/SKILL.md', 'agent-plugin/skills/task/SKILL.md']) {
     const text = readFileSync(join(ROOT_DIR, file), 'utf8');
     const claims = text.match(claim)?.length ?? 0;
     const ceilings = text.match(ceiling)?.length ?? 0;
@@ -475,7 +475,7 @@ test('every restatement of the precedence claim carries its own ceiling', () => 
 // ceiling in the startup block alone never reaches a resumed session, so the
 // two branches are checked separately — file-level matching would pass on one.
 test('both SessionStart branches carry the precedence ceiling', () => {
-  const text = readFileSync(join(ROOT_DIR, 'scripts/on_session_start.mjs'), 'utf8');
+  const text = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_session_start.mjs'), 'utf8');
 
   assert.match(hookBlock(text, 'STARTUP_BLOCK'), CEILING_SHORT);
   assert.match(hookBlock(text, 'RESUME_BLOCK'), CEILING_SHORT);
@@ -485,7 +485,7 @@ test('both SessionStart branches carry the precedence ceiling', () => {
 // context: the agent that receives it has, by construction, lost the session
 // start blocks.
 test('the UserPromptSubmit bootstrap reminder carries the precedence ceiling', () => {
-  const text = readFileSync(join(ROOT_DIR, 'scripts/on_user_prompt_submit.mjs'), 'utf8');
+  const text = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_user_prompt_submit.mjs'), 'utf8');
 
   assert.match(hookBlock(text, 'BOOTSTRAP_TEMPLATE'), CEILING_SHORT);
 });
@@ -523,8 +523,8 @@ const HIVE_CUE_SHORT = new RegExp(
 // BOOTSTRAP_TEMPLATE is the fourth path in the other hook file and receives
 // nothing from the first. Same shape as PRECEDENCE_CEILING above.
 const COLD_START_CUE = {
-  'scripts/on_session_start.mjs': { block: 'RULES_POINTER_BLOCK', cue: HIVE_CUE_SHORT },
-  'scripts/on_user_prompt_submit.mjs': { block: 'BOOTSTRAP_TEMPLATE', cue: HIVE_CUE_SHORT },
+  'agent-plugin/scripts/on_session_start.mjs': { block: 'RULES_POINTER_BLOCK', cue: HIVE_CUE_SHORT },
+  'agent-plugin/scripts/on_user_prompt_submit.mjs': { block: 'BOOTSTRAP_TEMPLATE', cue: HIVE_CUE_SHORT },
 };
 
 test('both hook files carry the no-own-hive cue in the same words', () => {
@@ -554,7 +554,7 @@ test('both hook files carry the no-own-hive cue in the same words', () => {
 // verbatim-strength pin is per file rather than one shared string.
 const GUIDE_PROVENANCE = {
   'AGENTS.md': /Only what the user tells you directly/,
-  'skills/memory/SKILL.md': /only from what the user tells you directly/i,
+  'agent-plugin/skills/memory/SKILL.md': /only from what the user tells you directly/i,
 };
 
 test('the prose surfaces state the composed grounding rule, not the absolute one', () => {
@@ -592,7 +592,7 @@ test('the prose surfaces state the composed grounding rule, not the absolute one
 });
 
 test('the SessionStart rules pointer states the composed grounding rule', () => {
-  const text = readFileSync(join(ROOT_DIR, 'scripts/on_session_start.mjs'), 'utf8');
+  const text = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_session_start.mjs'), 'utf8');
   const pointer = hookBlock(text, 'RULES_POINTER_BLOCK');
 
   // Same rule, one sentence: this block ships with every session.
@@ -705,7 +705,7 @@ const verbatim = (text) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
 // are pinned in on_user_prompt_submit.test.mjs, next to the rest of the
 // hook-block assertions.
 const HIVE_COLD_START = {
-  'skills/memory/SKILL.md': verbatim(HIVE_CUE_PROSE),
+  'agent-plugin/skills/memory/SKILL.md': verbatim(HIVE_CUE_PROSE),
   'AGENTS.md': verbatim(HIVE_CUE_SHORT_TEXT),
 };
 
@@ -784,7 +784,7 @@ test('the memory skill opens Create a hive with when it fires', () => {
   const end = text.indexOf('\n### ', start + 1);
   const section = text.slice(start, end === -1 ? undefined : end);
 
-  const cue = section.search(HIVE_COLD_START['skills/memory/SKILL.md']);
+  const cue = section.search(HIVE_COLD_START['agent-plugin/skills/memory/SKILL.md']);
   assert.ok(cue !== -1, 'the "Create a hive" section must carry the cold-start cue');
   assert.ok(
     cue < section.indexOf('```'),
@@ -819,7 +819,7 @@ test('the session-start flow points from shared-only mode to hive creation', () 
 // parent kept its old plan, and the next session resumed from a description
 // that no longer described the work.
 test('melxis-task sends plan-changing sub-task decisions back to the parent', () => {
-  const taskSkill = readFileSync(join(ROOT_DIR, 'skills/task/SKILL.md'), 'utf8');
+  const taskSkill = readFileSync(join(ROOT_DIR, 'agent-plugin/skills/task/SKILL.md'), 'utf8');
 
   assert.match(taskSkill, /changes the parent's plan/i);
   assert.match(taskSkill, /same turn/i);
@@ -836,13 +836,13 @@ test('melxis-task sends plan-changing sub-task decisions back to the parent', ()
 // extracting from the conversation alone while the trace it should read sits
 // unread on the task.
 test('task surfaces route mid-task events to task_note and read the timeline at closure', () => {
-  const taskSkill = readFileSync(join(ROOT_DIR, 'skills/task/SKILL.md'), 'utf8');
-  const memorySkill = readFileSync(join(ROOT_DIR, 'skills/memory/SKILL.md'), 'utf8');
+  const taskSkill = readFileSync(join(ROOT_DIR, 'agent-plugin/skills/task/SKILL.md'), 'utf8');
+  const memorySkill = readFileSync(join(ROOT_DIR, 'agent-plugin/skills/memory/SKILL.md'), 'utf8');
   const agents = readFileSync(join(ROOT_DIR, 'AGENTS.md'), 'utf8');
 
   for (const [file, text] of [
-    ['skills/task/SKILL.md', taskSkill],
-    ['skills/memory/SKILL.md', memorySkill],
+    ['agent-plugin/skills/task/SKILL.md', taskSkill],
+    ['agent-plugin/skills/memory/SKILL.md', memorySkill],
     ['AGENTS.md', agents],
   ]) {
     assert.match(text, /`task_note`/, `${file}: never names task_note`);
@@ -873,8 +873,8 @@ test('task surfaces route mid-task events to task_note and read the timeline at 
 // an agent is being asked to reflect progress and would otherwise stuff it
 // into the description.
 test('hook blocks carry the task_note reflex and the timeline read', () => {
-  const sessionStart = readFileSync(join(ROOT_DIR, 'scripts/on_session_start.mjs'), 'utf8');
-  const userPrompt = readFileSync(join(ROOT_DIR, 'scripts/on_user_prompt_submit.mjs'), 'utf8');
+  const sessionStart = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_session_start.mjs'), 'utf8');
+  const userPrompt = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_user_prompt_submit.mjs'), 'utf8');
 
   const pointer = hookBlock(sessionStart, 'RULES_POINTER_BLOCK');
   assert.match(pointer, /task_note/);
@@ -891,13 +891,13 @@ test('hook blocks carry the task_note reflex and the timeline read', () => {
 
   // The closure hook is the one an agent actually sees at the moment of
   // closing, so the timeline read has to be there too, and first.
-  const completed = readFileSync(join(ROOT_DIR, 'scripts/on_task_completed.mjs'), 'utf8');
+  const completed = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_task_completed.mjs'), 'utf8');
   assert.match(completed, /Read the task's \\`timeline\\` via \\`task_get\\` first/);
 
   // The mel that closure extracts links to the task's related mels — a task is
   // not a link endpoint, and a surface that says "link it to the task" hands
   // the agent a call that cannot succeed.
-  for (const file of ['skills/task/SKILL.md', 'skills/memory/SKILL.md', 'AGENTS.md']) {
+  for (const file of ['agent-plugin/skills/task/SKILL.md', 'agent-plugin/skills/memory/SKILL.md', 'AGENTS.md']) {
     const text = readFileSync(join(ROOT_DIR, file), 'utf8');
     assert.doesNotMatch(text, /[Ll]ink (?:task-derived memory |it )?(?:back )?to the (?:source )?task with/, `${file}: links a mel to a task`);
     assert.match(text, /related mels[^.\n]*extracted-from-task|extracted-from-task[^.\n]*related mels/, `${file}: extracted-from-task has no mel target`);
@@ -908,7 +908,7 @@ test('hook blocks carry the task_note reflex and the timeline read', () => {
 // doing last week" is answered by that filter, not by scanning descriptions —
 // the skill has to name it or the agent falls back to the scan.
 test('melxis-task names the period filters of task_search', () => {
-  const taskSkill = readFileSync(join(ROOT_DIR, 'skills/task/SKILL.md'), 'utf8');
+  const taskSkill = readFileSync(join(ROOT_DIR, 'agent-plugin/skills/task/SKILL.md'), 'utf8');
 
   assert.match(taskSkill, /`created_after` \/ `created_before`/);
   assert.match(taskSkill, /`updated_after` \/ `updated_before`/);
@@ -923,7 +923,7 @@ test('melxis-task names the period filters of task_search', () => {
 // the agent cannot open. Whatever a skill needs from that file, it states
 // itself.
 test('skills state their rules inline instead of pointing at AGENTS.md sections', () => {
-  for (const file of ['skills/memory/SKILL.md', 'skills/task/SKILL.md']) {
+  for (const file of ['agent-plugin/skills/memory/SKILL.md', 'agent-plugin/skills/task/SKILL.md']) {
     const text = readFileSync(join(ROOT_DIR, file), 'utf8');
     assert.doesNotMatch(text, /AGENTS\.md/, `${file}: still points at AGENTS.md`);
     // the rule the pointer used to stand in for is now stated in place
@@ -981,7 +981,7 @@ function frontmatter(file) {
   return { description: field('description'), whenToUse: field('when_to_use') };
 }
 
-const SKILLS = ['skills/setup/SKILL.md', 'skills/memory/SKILL.md', 'skills/task/SKILL.md'];
+const SKILLS = ['agent-plugin/skills/setup/SKILL.md', 'agent-plugin/skills/memory/SKILL.md', 'agent-plugin/skills/task/SKILL.md'];
 
 // A plain (unquoted) YAML scalar cannot contain ": " — the parser reads it as
 // a nested mapping and rejects the whole frontmatter (js-yaml, Psych and
@@ -1029,14 +1029,14 @@ test('the Claude Code listing line (description - when_to_use) fits the default 
 // The triggers a host must see live in the description; when_to_use may
 // repeat or extend them but never carries one alone.
 test('skill triggers live in the description, not only in when_to_use', () => {
-  const { description: task } = frontmatter('skills/task/SKILL.md');
+  const { description: task } = frontmatter('agent-plugin/skills/task/SKILL.md');
   assert.match(task, /task_note/);
   assert.match(task, /timeline/);
   assert.match(task, /period filters|created_after|updated_after/);
   assert.match(task, /残っているタスク/);
   assert.match(task, /手順を作る/);
 
-  const { description: memory } = frontmatter('skills/memory/SKILL.md');
+  const { description: memory } = frontmatter('agent-plugin/skills/memory/SKILL.md');
   assert.match(memory, /why did we choose/);
   assert.match(memory, /前回/);
   assert.match(memory, /how work should be done in a hive/);
@@ -1076,7 +1076,7 @@ test('every timeline_limit retry names the 200 ceiling', () => {
 // decide what happens to an unfinished question or blocker have to be in it —
 // an entry with nothing closing it is still open, and it is a task, not a mel.
 test('the closure hook routes a still-open question or blocker', () => {
-  const completed = readFileSync(join(ROOT_DIR, 'scripts/on_task_completed.mjs'), 'utf8');
+  const completed = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_task_completed.mjs'), 'utf8');
   assert.match(completed, /open in the timeline|left open/);
   assert.match(completed, /sub-task or a verification task/);
   assert.match(completed, /silence does not mean resolved/);

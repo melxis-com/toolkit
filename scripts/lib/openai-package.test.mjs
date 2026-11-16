@@ -11,7 +11,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const BUILDER = join(ROOT, 'scripts/build-openai-package.mjs');
 const INPUTS = [
   '.codex-plugin/plugin.json', '.mcp.json', 'openai/review.json',
-  'skills/setup/SKILL.md', 'skills/memory/SKILL.md', 'skills/task/SKILL.md',
+  'agent-plugin/skills/setup/SKILL.md', 'agent-plugin/skills/memory/SKILL.md', 'agent-plugin/skills/task/SKILL.md',
   'assets/melxis-icon.svg', 'LICENSE', 'NOTICE',
 ];
 const CONTENTS = [
@@ -96,7 +96,7 @@ test('OpenAI ZIP contains portable schemas, inline metadata and exactly three co
 
 test('OpenAI ZIP excludes hooks, scripts, extra skills, credentials and unlisted local files', (t) => {
   const f = fixture(t);
-  for (const rel of ['hooks/hooks.json', 'scripts/private.mjs', 'AGENTS.md', '.app.json', '.env', 'openai/credentials.json', 'skills/extra/SKILL.md']) {
+  for (const rel of ['hooks/hooks.json', 'scripts/private.mjs', 'AGENTS.md', '.app.json', '.env', 'openai/credentials.json', 'skills/extra/SKILL.md', 'agent-plugin/skills/extra/SKILL.md', 'agent-plugin/scripts/private.mjs', 'agent-plugin/com.github.copilot/hooks/private.json']) {
     mkdirSync(dirname(join(f.source, rel)), { recursive: true });
     writeFileSync(join(f.source, rel), 'PRIVATE SENTINEL');
   }
@@ -107,20 +107,20 @@ test('OpenAI ZIP excludes hooks, scripts, extra skills, credentials and unlisted
 
 test('OpenAI ZIP rejects missing packaged onboarding skill before creating an artifact', (t) => {
   const f = fixture(t);
-  rmSync(join(f.source, 'skills/setup/SKILL.md'));
+  rmSync(join(f.source, 'agent-plugin/skills/setup/SKILL.md'));
   rejects(f, /missing.*skills\/setup\/SKILL\.md/i);
 });
 
 test('OpenAI ZIP rejects a dangling local Markdown reference', (t) => {
   const f = fixture(t);
-  writeFileSync(join(f.source, 'skills/memory/SKILL.md'), readFileSync(join(f.source, 'skills/memory/SKILL.md'), 'utf8') + '\n[missing](../../references/missing.md)\n');
+  writeFileSync(join(f.source, 'agent-plugin/skills/memory/SKILL.md'), readFileSync(join(f.source, 'agent-plugin/skills/memory/SKILL.md'), 'utf8') + '\n[missing](../../references/missing.md)\n');
   rejects(f, /reference.*missing/i);
 });
 
 test('OpenAI ZIP rejects references that escape the package, including encoded traversal', (t) => {
   for (const target of ['../../../outside.md', '../../%2e%2e/outside.md', '/etc/passwd', 'file:///etc/passwd']) {
     const f = fixture(t);
-    writeFileSync(join(f.source, 'skills/memory/SKILL.md'), readFileSync(join(f.source, 'skills/memory/SKILL.md'), 'utf8') + `\n[escape](${target})\n`);
+    writeFileSync(join(f.source, 'agent-plugin/skills/memory/SKILL.md'), readFileSync(join(f.source, 'agent-plugin/skills/memory/SKILL.md'), 'utf8') + `\n[escape](${target})\n`);
     rejects(f, /reference.*(escape|absolute|scheme)/i);
   }
 });
@@ -128,7 +128,7 @@ test('OpenAI ZIP rejects references that escape the package, including encoded t
 test('OpenAI ZIP rejects a reference to an existing but unlisted source file', (t) => {
   const f = fixture(t);
   writeFileSync(join(f.source, 'private.md'), 'PRIVATE SENTINEL');
-  writeFileSync(join(f.source, 'skills/task/SKILL.md'), readFileSync(join(f.source, 'skills/task/SKILL.md'), 'utf8') + '\n[private](../../private.md)\n');
+  writeFileSync(join(f.source, 'agent-plugin/skills/task/SKILL.md'), readFileSync(join(f.source, 'agent-plugin/skills/task/SKILL.md'), 'utf8') + '\n[private](../../private.md)\n');
   rejects(f, /reference.*not packaged/i);
 });
 
@@ -136,11 +136,11 @@ test('OpenAI ZIP rejects symlinked packaged files and symlinked ancestors', (t) 
   for (const ancestor of [false, true]) {
     const f = fixture(t);
     if (ancestor) {
-      const body = readFileSync(join(f.source, 'skills/setup/SKILL.md'));
-      rmSync(join(f.source, 'skills/setup'), { recursive: true });
+      const body = readFileSync(join(f.source, 'agent-plugin/skills/setup/SKILL.md'));
+      rmSync(join(f.source, 'agent-plugin/skills/setup'), { recursive: true });
       mkdirSync(join(f.dir, 'external'));
       writeFileSync(join(f.dir, 'external/SKILL.md'), body);
-      symlinkSync(join(f.dir, 'external'), join(f.source, 'skills/setup'));
+      symlinkSync(join(f.dir, 'external'), join(f.source, 'agent-plugin/skills/setup'));
     } else {
       const path = join(f.source, 'assets/melxis-icon.svg');
       const body = readFileSync(path);
@@ -164,7 +164,7 @@ test('OpenAI ZIP rejects malformed JSON and unsupported ordinary manifest fields
 test('OpenAI ZIP rejects wrong skill identity and missing skill descriptions', (t) => {
   for (const edit of [(s) => s.replace('name: melxis-setup', 'name: melxis-other'), (s) => s.replace(/^description:.*\n/m, '')]) {
     const f = fixture(t);
-    const path = join(f.source, 'skills/setup/SKILL.md');
+    const path = join(f.source, 'agent-plugin/skills/setup/SKILL.md');
     writeFileSync(path, edit(readFileSync(path, 'utf8')));
     rejects(f, /skill.*(name|description)/i);
   }

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { validatePackageSchema } from './validate-package-schema.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 
@@ -29,11 +30,11 @@ function findManifests() {
     .filter((path) => path && MANIFEST_NAMES.has(basename(path)));
 }
 
-// The version lives in three manifests because three clients read three
-// different files. Nothing at runtime reconciles them: a release that bumps
-// two of the three ships a plugin whose advertised version disagrees with the
+// The version lives in several manifests because each client reads its own
+// file. Nothing at runtime reconciles them: a release that misses
+// one ships a plugin whose advertised version disagrees with the
 // one the marketplace hands out, and the mismatch is invisible until someone
-// installs it. The release skill bumps all three; this test is what makes a
+// installs it. The release skill bumps them all; this test is what makes a
 // missed one fail loudly instead of silently.
 //
 // Keep this list equal to the manifests that actually exist. A checker that
@@ -44,6 +45,8 @@ const VERSIONED = [
   { path: '.codex-plugin/plugin.json', version: (m) => m.version },
   { path: '.claude-plugin/marketplace.json', version: (m) => m.plugins[0].version },
   { path: '.agents/plugins/marketplace.json', version: (m) => m.plugins[0].version },
+  { path: '.github/plugin/marketplace.json', version: (m) => m.plugins[0].version },
+  { path: 'agent-plugin/plugin.json', version: (m) => m.version },
 ];
 
 // .mcp.json is not a manifest, but it carries the version too: it sends it as
@@ -51,8 +54,10 @@ const VERSIONED = [
 // request came from. A release that bumps the manifests and forgets this file
 // would report every new install as the old version.
 test('manifests: the MCP config header carries the plugin version', () => {
-  const header = read('.mcp.json').mcpServers.melxis.headers?.['X-Melxis-Plugin'];
-  assert.equal(header, read('.claude-plugin/plugin.json').version, '.mcp.json X-Melxis-Plugin disagrees with the plugin version');
+  for (const rel of ['.mcp.json', 'agent-plugin/mcp.json']) {
+    const header = read(rel).mcpServers.melxis.headers?.['X-Melxis-Plugin'];
+    assert.equal(header, read('.claude-plugin/plugin.json').version, `${rel} X-Melxis-Plugin disagrees with the plugin version`);
+  }
 });
 
 // A hand-written list is exactly what went stale before: the release checklist
@@ -103,6 +108,8 @@ test('manifests: the plugin name is stable across every manifest', () => {
     ['.codex-plugin/plugin.json', read('.codex-plugin/plugin.json').name],
     ['.claude-plugin/marketplace.json', read('.claude-plugin/marketplace.json').plugins[0].name],
     ['.agents/plugins/marketplace.json', read('.agents/plugins/marketplace.json').plugins[0].name],
+    ['.github/plugin/marketplace.json', read('.github/plugin/marketplace.json').plugins[0].name],
+    ['agent-plugin/plugin.json', read('agent-plugin/plugin.json').name],
   ];
 
   const distinct = new Set(names.map(([, n]) => n));
@@ -115,9 +122,12 @@ test('manifests: the plugin name is stable across every manifest', () => {
 
 test('manifests: hooks reference scripts that exist, via the plugin root', () => {
   const hooks = readFileSync(join(ROOT, 'hooks/hooks.json'), 'utf8');
-  const referenced = [...hooks.matchAll(/scripts\/[A-Za-z0-9_.-]+/g)].map((m) => m[0]);
+  // Every script path under the plugin root, wherever it points: a path left
+  // behind in the pre-agent-plugin layout has to be found here to fail.
+  const referenced = [...hooks.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([A-Za-z0-9_.\/-]+\.(?:mjs|sh))/g)].map((m) => m[1]);
 
   assert.ok(referenced.length > 0, 'hooks.json references no scripts');
+  for (const rel of referenced) assert.match(rel, /^agent-plugin\/scripts\//, `${rel} is outside agent-plugin/scripts/`);
 
   for (const rel of new Set(referenced)) {
     // readFileSync throws with the path in the message, which is the useful
@@ -130,4 +140,104 @@ test('manifests: hooks reference scripts that exist, via the plugin root', () =>
   // whatever tree happened to be current when it was written.
   assert.match(hooks, /\$\{CLAUDE_PLUGIN_ROOT\}/);
   assert.doesNotMatch(hooks, /"[^"]*\/Users\//);
+});
+
+// agent-plugin/ is the directory clients that read the Agent Plugins format
+// install on its own (GitHub Copilot through a marketplace entry that points
+// at this path). It sits in a subdirectory on purpose: Codex prefers a
+// root-level Agent Plugins manifest over .codex-plugin/ and runs no hooks in
+// that format, so a manifest at the repository root would switch the Codex
+// hooks off without a word.
+test('agent-plugin: no Agent Plugins manifest sits at the repository root', () => {
+  // Asked of the filesystem, not of git: Codex reads whatever sits in the
+  // checkout, tracked or not.
+  for (const name of ['plugin.json', 'mcp.json']) {
+    assert.ok(!existsSync(join(ROOT, name)), `a root ${name} takes Codex off the .codex-plugin manifest and its hooks`);
+  }
+});
+
+// GitHub Copilot looks for a marketplace file in .github/plugin/ before
+// .claude-plugin/, so this file is what sends a Copilot user who adds the
+// repository as a marketplace to agent-plugin/ instead of the Claude manifest,
+// whose hooks Copilot runs but whose plain-text output it drops.
+test('agent-plugin: the Copilot marketplace entry installs agent-plugin/', () => {
+  assert.equal(read('.github/plugin/marketplace.json').plugins[0].source, './agent-plugin');
+  assert.equal(read('.github/plugin/marketplace.json').name, read('.claude-plugin/marketplace.json').name);
+});
+
+test('agent-plugin: plugin.json and mcp.json satisfy the Agent Plugins 1.0.0 schemas', () => {
+  for (const [rel, schema] of [['agent-plugin/plugin.json', 'plugin'], ['agent-plugin/mcp.json', 'mcp']]) {
+    validatePackageSchema(read(rel), read(`scripts/lib/fixtures/agent-plugins-1.0.0-${schema}.schema.json`), rel);
+  }
+});
+
+test('agent-plugin: the MCP server is the one the other clients connect to', () => {
+  assert.equal(read('agent-plugin/mcp.json').mcpServers.melxis.url, read('.mcp.json').mcpServers.melxis.url);
+});
+
+test('agent-plugin: identity fields match the Claude manifest', () => {
+  const claude = read('.claude-plugin/plugin.json');
+  const portable = read('agent-plugin/plugin.json');
+  for (const key of ['name', 'description', 'author', 'homepage', 'repository', 'license', 'keywords']) {
+    assert.deepEqual(portable[key], claude[key], `agent-plugin/plugin.json ${key} drifted from .claude-plugin/plugin.json`);
+  }
+});
+
+// The directory is installed without the rest of the repository, so it carries
+// its own copy of the license texts. They are copies of the root files, and
+// this is what keeps them from drifting.
+test('agent-plugin: LICENSE, NOTICE and TRADEMARK.md are the root files', () => {
+  // NOTICE points at TRADEMARK.md, and a Copilot install copies agent-plugin/
+  // alone, so the file it points at travels with it.
+  for (const name of ['LICENSE', 'NOTICE', 'TRADEMARK.md']) {
+    assert.equal(readFileSync(join(ROOT, 'agent-plugin', name), 'utf8'), readFileSync(join(ROOT, name), 'utf8'), `agent-plugin/${name} differs from ${name}`);
+  }
+});
+
+test('agent-plugin: the Copilot hook runs a script that exists, relative to the plugin root', () => {
+  const hooks = read('agent-plugin/com.github.copilot/hooks/hooks.json');
+  const entries = hooks.hooks.sessionStart;
+  assert.ok(entries.length > 0, 'no sessionStart hook');
+  for (const entry of entries) {
+    for (const shell of ['bash', 'powershell']) {
+      const referenced = [...entry[shell].matchAll(/scripts\/[A-Za-z0-9_.-]+/g)].map((m) => m[0]);
+      assert.ok(referenced.length > 0, `${shell} command references no script`);
+      for (const rel of new Set(referenced)) readFileSync(join(ROOT, 'agent-plugin', rel), 'utf8');
+      assert.match(entry[shell], /--client=copilot/);
+      assert.match(entry[shell], /COPILOT_PLUGIN_ROOT/);
+      assert.doesNotMatch(entry[shell], /\/Users\//);
+    }
+  }
+});
+
+// With neither variable set there is no plugin root to run from. Falling back
+// to the working directory would run whatever scripts/run-hook.sh the opened
+// repository happens to contain, so the command ends without running anything.
+test('agent-plugin: the Copilot hook never falls back to the working directory', () => {
+  for (const entry of read('agent-plugin/com.github.copilot/hooks/hooks.json').hooks.sessionStart) {
+    assert.doesNotMatch(entry.bash, /:-\.\}/);
+    assert.doesNotMatch(entry.powershell, /else \{ '\.' \}/);
+  }
+});
+
+// The checks above read the command as text. This one runs it, because a
+// command can name the right script and still break on quoting or on the
+// variable it reads the root from.
+test('agent-plugin: the Copilot bash command runs and returns additionalContext', () => {
+  const [entry] = read('agent-plugin/com.github.copilot/hooks/hooks.json').hooks.sessionStart;
+  const root = join(ROOT, 'agent-plugin');
+  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/PLUGIN_ROOT$/.test(k)));
+  const run = (extra, cwd) => spawnSync('sh', ['-c', entry.bash], { input: JSON.stringify({ source: 'new' }), env: { ...base, ...extra }, cwd, encoding: 'utf8' });
+
+  for (const extra of [{ COPILOT_PLUGIN_ROOT: root }, { PLUGIN_ROOT: root }]) {
+    const result = run(extra, '/');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(JSON.parse(result.stdout).additionalContext, /Melxis Session Bootstrap/);
+  }
+
+  // Run from the plugin root with no variable set: the scripts are right
+  // there, and the command still leaves them alone.
+  const unset = run({}, root);
+  assert.equal(unset.status, 0, unset.stderr);
+  assert.equal(unset.stdout, '');
 });

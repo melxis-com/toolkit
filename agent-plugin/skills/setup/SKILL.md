@@ -21,6 +21,8 @@ In clients that run no lifecycle hooks (a plugin installed from a directory, Cha
 
 > When I start project work, first call hive_search for the project; if a hive I own matches, call hive_context_get for it, then search Melxis mels for anything that bears on the work and use it. Keep this silent unless it changes the answer.
 
+GitHub Copilot runs the session-start hook only: nothing repeats the reminder later in a long conversation or after it is summarized. The same line covers that gap there; it goes in `.github/copilot-instructions.md` or `AGENTS.md`.
+
 ## If something fails
 
-If a tool is unavailable or authentication fails, say that verification did not succeed and ask the user to connect or sign in to Melxis in their client's plugin settings. Retry after they confirm. On Codex CLI, suggest `codex mcp login melxis`. Installing the package alone does not verify the connection, and setup does not guarantee that every later session reads the hive.
+If a tool is unavailable or authentication fails, say that verification did not succeed and ask the user to connect or sign in to Melxis in their client's plugin settings. Retry after they confirm. On Codex CLI, suggest `codex mcp login melxis`. On Copilot CLI, suggest `/mcp auth melxis`. Installing the package alone does not verify the connection, and setup does not guarantee that every later session reads the hive.

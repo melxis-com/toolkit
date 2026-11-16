@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "R=\"${COPILOT_PLUGIN_ROOT:-${PLUGIN_ROOT:-}}\"; [ -n \"$R\" ] || exit 0; sh \"$R/scripts/run-hook.sh\" \"$R/scripts/on_session_start.mjs\" --client=copilot",
+        "powershell": "$r = if ($env:COPILOT_PLUGIN_ROOT) { $env:COPILOT_PLUGIN_ROOT } elseif ($env:PLUGIN_ROOT) { $env:PLUGIN_ROOT } else { $null }; if (-not $r) { exit 0 }; node \"$r/scripts/on_session_start.mjs\" --client=copilot",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

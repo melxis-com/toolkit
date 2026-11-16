@@ -17,7 +17,7 @@ import {
   hasToolCallMatchingAfterIndex,
   PATTERNS,
   readTranscriptTail,
-} from './melxis-hook.mjs';
+} from '../../agent-plugin/scripts/lib/melxis-hook.mjs';
 
 const MELXIS_WRITE_TOOL =
   /(?:^|[._-])(mel_create|task_create|mel_update|mel_patch|task_update|mel_link_create)(?:[._-]|$)/;
@@ -77,7 +77,7 @@ test('post-checkpoint Melxis writes suppress operation checkpoint reminder', () 
 });
 
 test('on_stop stays non-blocking and silent for Melxis heuristic checkpoints', () => {
-  const child = spawnSync(process.execPath, ['scripts/on_stop.mjs'], {
+  const child = spawnSync(process.execPath, ['agent-plugin/scripts/on_stop.mjs'], {
     cwd: new URL('../..', import.meta.url),
     input: JSON.stringify({ transcript_path: '' }),
     encoding: 'utf8',
