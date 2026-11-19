@@ -1,0 +1,28 @@
+{
+  "id": "8c04b7e2-5a19-4d36-9f80-b2e71c6a3d45",
+  "hive_id": "9f2c1a4e-5b77-4d2a-9c31-7a1e6b0d8f34",
+  "parent_task_id": null,
+  "title": "Audit refund paths for partial captures",
+  "description": "Audit the refund paths for partial captures.",
+  "status": "pending",
+  "priority": "normal",
+  "owner": null,
+  "tags": [],
+  "related_tasks": [],
+  "related_mels": [],
+  "created_at": "2026-09-14T15:00:00Z",
+  "updated_at": "2026-09-14T15:00:00Z",
+  "sub_tasks": [],
+  "timeline": [
+    {
+      "id": "00000000-0000-4000-8000-000000000013",
+      "created_at": "2026-09-14T15:00:00Z",
+      "actor_user_id": "5e9c2b10-7a4d-4f3e-9b21-c0d8e6f1a234",
+      "kind": "created",
+      "fields": [],
+      "content": null,
+      "payload": null
+    }
+  ],
+  "timeline_truncated": false
+}

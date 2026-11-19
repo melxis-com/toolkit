@@ -1,0 +1,27 @@
+{
+  "id": "b2e94c17-6f03-4a8d-9e15-3c7a0d82f461",
+  "hive_id": "9f2c1a4e-5b77-4d2a-9c31-7a1e6b0d8f34",
+  "name": "Payment provider calls use a 30 s timeout",
+  "summary": "Charge client waits up to 30 s for the payment provider before giving up (2026-05-04).",
+  "content": "Charge client waits up to 30 s for the payment provider before giving up. Chosen 2026-05-04 because the provider's p99 was 18 s.",
+  "tags": [
+    "design-decision"
+  ],
+  "updated_at": "2026-05-04T10:00:00Z",
+  "link_summary": {
+    "total": 1,
+    "outgoing": 0,
+    "incoming": 1
+  },
+  "related_mels": [
+    {
+      "id": "e7d1a359-0b46-4c2f-8a97-5f1e6c3b0d28",
+      "name": "Payment provider calls: 10 s timeout, one retry",
+      "summary": "Charge client calls to the payment provider: 10 s per attempt, one retry on the same idempotency key (2026-08-21).",
+      "reason": "supersedes",
+      "confidence": 1,
+      "direction": "incoming"
+    }
+  ],
+  "related_tasks": []
+}

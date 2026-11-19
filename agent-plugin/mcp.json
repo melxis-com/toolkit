@@ -5,7 +5,7 @@
       "type": "streamable-http",
       "url": "https://mcp.melxis.com",
       "headers": {
-        "X-Melxis-Plugin": "0.10.0"
+        "X-Melxis-Plugin": "0.10.1"
       }
     }
   }

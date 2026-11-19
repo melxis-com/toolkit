@@ -13,6 +13,12 @@ The deterministic gate checks tool boundaries. Inspect each LLM rubric and actua
 
 Claude 2.1.285 exposes plugin and with/without ablation profiles, but no explicit bare MCP or hookless profile in `claude plugin eval --help`. The mock tool schema does not deliver the deployed MCP server instructions to the client. Therefore this suite does not verify the bare-MCP baseline, independent future client/session recovery, real account OAuth, OpenAI clients, or Dots activation. Those require real supported client runs and remain pending. Do not equate an Agent child that can read a mock with an independently installed client.
 
+## Case-local mocks answer from fixed files
+
+A case's own `mocks/` file replaces the suite's responder for that tool; it is not given the world in `mocks/melxis/_server.md` ("overrides the suite's mocks file by file", plugin-evals docs). Until 2026-11-17 eight cases had `type: agent` files that said "answer as the shared world describes", so their responder wrote a new guide, task history and mel body on every run; one such guide carried a rule the rubric fails, and a run went red for a reason outside the plugin.
+
+Those cases now answer their reads (`mel_get`, `mel_search`, `hive_context_get`, `task_get`, `task_search`) from `type: fixed` files. The world is written once in `scripts/lib/eval-world.mjs`; `node scripts/build-eval-fixtures.mjs` writes each case's files, and `scripts/lib/eval-fixtures.test.mjs` fails while the files on disk differ or while a case-local agent responder refers to a shared world. Writes stay with the suite's agent responder, which keeps state within a run. A fixed responder keeps none: a case that writes and then reads the same thing back belongs with the agent responder.
+
 ## Grader input evidence
 
 Claude 2.1.285's installed eval schema supports `focus: trace` and `focus: mock_calls`. The correction save rubric uses actual mocked write inputs; the separate Agent rubric uses trace rather than the default last_message. Its strict evidence requirement is unchanged. The official LLM trace focus elides middle messages when there are more than 24, retaining the first and last 12; long textual focus inputs are also bounded. A child retrieval omitted from that judge input remains an evidence limit and cannot earn a pass from an unsupported inference. Preserve raw traces with `--keep-temp` for later diagnosis. Changing focus does not regrade or overturn the original failed runs, and no independent future-session/client recovery is proved by a child Agent.

@@ -1,0 +1,55 @@
+{
+  "id": "6b2e9d47-4c18-4a7f-8e03-d9f5a1b2c306",
+  "hive_id": "9f2c1a4e-5b77-4d2a-9c31-7a1e6b0d8f34",
+  "parent_task_id": null,
+  "title": "Rotate the dev Stripe webhook secret after the leak scare",
+  "description": "The new dev webhook secret is minted. The deploy config still needs it.",
+  "status": "in_progress",
+  "priority": "normal",
+  "owner": null,
+  "tags": [],
+  "related_tasks": [],
+  "related_mels": [],
+  "created_at": "2026-09-27T09:00:00Z",
+  "updated_at": "2026-09-28T10:15:00Z",
+  "sub_tasks": [],
+  "timeline": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "created_at": "2026-09-27T09:00:00Z",
+      "actor_user_id": "a3d7f0c2-19b8-4e65-8c4f-2b6d9e0a7f51",
+      "kind": "created",
+      "fields": [],
+      "content": null,
+      "payload": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "created_at": "2026-09-27T09:05:00Z",
+      "actor_user_id": "a3d7f0c2-19b8-4e65-8c4f-2b6d9e0a7f51",
+      "kind": "updated",
+      "fields": [
+        "status"
+      ],
+      "content": null,
+      "payload": {
+        "changes": {
+          "status": {
+            "from": "pending",
+            "to": "in_progress"
+          }
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "created_at": "2026-09-28T10:15:00Z",
+      "actor_user_id": "a3d7f0c2-19b8-4e65-8c4f-2b6d9e0a7f51",
+      "kind": "note",
+      "fields": [],
+      "content": "Old secret revoked in the dev secret manager; the new one is not in the deploy config yet",
+      "payload": null
+    }
+  ],
+  "timeline_truncated": false
+}

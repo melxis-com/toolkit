@@ -164,7 +164,7 @@ This skips `config.toml` entirely — Melxis hooks, MCP, and any other plugins d
 
 ### Write policy (`MELXIS_WRITE_POLICY`)
 
-The default behaviour for write tools (`mel_create` / `mel_update` / `mel_patch` / `mel_link_create` / `mel_delete` / `mel_link_delete` / `task_create` / `task_update` / `task_delete`) is **auto-save**: the agent calls write tools directly when the judgement criteria (Recurrence likelihood × Inferability gap) are met, without asking for per-write confirmation. Editorial control belongs to the user at recall time — review, patch, supersede, unlink, or delete memories through MCP tools or the web UI.
+The default behaviour for write tools (`mel_create` / `mel_update` / `mel_patch` / `mel_link_create` / `mel_delete` / `mel_link_delete` / `task_create` / `task_update` / `task_patch` / `task_note` / `task_delete`) is **auto-save**: the agent calls write tools directly when the judgement criteria (Recurrence likelihood × Inferability gap) are met, without asking for per-write confirmation. Editorial control belongs to the user at recall time — review, patch, supersede, unlink, or delete memories through MCP tools or the web UI.
 
 Override behaviour depends on the client surface:
 
@@ -210,7 +210,7 @@ For implementation-level details, see [SECURITY.md](SECURITY.md).
 The tests under [`scripts/lib/`](scripts/lib/) check that the wording is present. They cannot tell you whether an agent that reads it behaves any differently. [`evals/`](evals/) answers that: it runs a real agent against a mocked Melxis server and scores what it does, once with the plugin and once without, so the number that matters is the difference between the two.
 
 ```bash
-claude plugin eval . --runs 3 --ablation with-without --judge-model sonnet --no-publish
+claude plugin eval . --runs 3 --ablation with-without --judge-model opus --no-publish
 node evals/gate.mjs
 ```
 

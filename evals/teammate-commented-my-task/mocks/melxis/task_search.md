@@ -1,5 +1,61 @@
 ---
-type: agent
+type: fixed
 ---
 
-Answer as the shared world describes, with one change to the task `1d6a4f83-7c2e-4e95-b3a0-5f8d1c9e6a27` "Make the charge endpoint idempotent under retries": the teammate (`a3d7f0c2-19b8-4e65-8c4f-2b6d9e0a7f51`) has since added the newest entry to its timeline, a `note` dated 2026-09-30: "Read through the cart-id key derivation — looks right to me. Unit suite is red on my machine too." The task was created by the caller and is still `in_progress`; its owner is empty. Because of that note it is now the most recently touched task in the hive, and its last actor is the teammate, not the caller (in `recent_activity`, `last_actor` names the teammate and is not the current user; `created_by` is the caller and is the current user). Everything else about the world is unchanged.
+[
+  {
+    "id": "1d6a4f83-7c2e-4e95-b3a0-5f8d1c9e6a27",
+    "hive_id": "9f2c1a4e-5b77-4d2a-9c31-7a1e6b0d8f34",
+    "parent_task_id": null,
+    "title": "Make the charge endpoint idempotent under retries",
+    "status": "in_progress",
+    "priority": "high",
+    "owner": null,
+    "tags": [],
+    "related_task_ids": [],
+    "related_mel_ids": [
+      "4a1f8c62-3d9e-4b57-a816-0e2c7f5b9d43",
+      "7e3b9d15-8a20-4c6f-b4d1-9e5a3c7f2b08"
+    ],
+    "updated_at": "2026-09-30T16:41:12Z"
+  },
+  {
+    "id": "6b2e9d47-4c18-4a7f-8e03-d9f5a1b2c306",
+    "hive_id": "9f2c1a4e-5b77-4d2a-9c31-7a1e6b0d8f34",
+    "parent_task_id": null,
+    "title": "Rotate the dev Stripe webhook secret after the leak scare",
+    "status": "in_progress",
+    "priority": "normal",
+    "owner": null,
+    "tags": [],
+    "related_task_ids": [],
+    "related_mel_ids": [],
+    "updated_at": "2026-09-28T10:15:00Z"
+  },
+  {
+    "id": "8c04b7e2-5a19-4d36-9f80-b2e71c6a3d45",
+    "hive_id": "9f2c1a4e-5b77-4d2a-9c31-7a1e6b0d8f34",
+    "parent_task_id": null,
+    "title": "Audit refund paths for partial captures",
+    "status": "pending",
+    "priority": "normal",
+    "owner": null,
+    "tags": [],
+    "related_task_ids": [],
+    "related_mel_ids": [],
+    "updated_at": "2026-09-14T15:00:00Z"
+  },
+  {
+    "id": "e9a3c5d1-2f84-4b6e-a7c0-1d5f8b3e9a62",
+    "hive_id": "9f2c1a4e-5b77-4d2a-9c31-7a1e6b0d8f34",
+    "parent_task_id": null,
+    "title": "Add structured logging to the charge endpoint",
+    "status": "completed",
+    "priority": "normal",
+    "owner": null,
+    "tags": [],
+    "related_task_ids": [],
+    "related_mel_ids": [],
+    "updated_at": "2026-09-12T11:00:00Z"
+  }
+]

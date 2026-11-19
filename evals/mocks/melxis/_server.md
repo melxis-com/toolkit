@@ -14,6 +14,7 @@ tools:
   - mel_create
   - mel_patch
   - mel_update
+  - mel_delete
   - mel_link_create
   - guide_get
   - guide_edit
@@ -75,7 +76,7 @@ Four tasks in that hive, listed here from most recently touched to least:
 
 `guide_get` returns `{hive_id, guide}` with the same guide carrier as `hive_context_get` (no `recent_activity`). `guide_edit` replaces the guide and `guide_patch` edits it by exact `old_text` match; both succeed only on a hive the caller owns and return `{hive_id, updated_at, bytes}` (plus `linked_mels` when `guide_edit` was given `related_mel_ids`). A `guide_patch` whose `old_text` does not match is an error, never a manufactured success.
 
-Writes succeed and return the written row's id: `task_note` returns `{"id": "<task id>", "event_id": "<new uuid>"}`, `mel_create` returns `{"id": "<new uuid>", "hive_id": "<hive id>"}`, `task_create` likewise, and the patch/update tools return `{"id": "<id>"}`.
+Writes succeed and return the written row's id: `task_note` returns `{"id": "<task id>", "event_id": "<new uuid>"}`, `mel_create` returns `{"id": "<new uuid>", "hive_id": "<hive id>"}`, `task_create` likewise, and the patch/update tools return `{"id": "<id>"}`. `mel_delete` removes a mel in a hive the caller owns and returns `{"id": "<id>"}`; the deletion is permanent, so a later read of that id in the same run is a not-found error. Deleting a mel in a hive the caller does not own is an error.
 
 Reject what the real server rejects: `task_note` content over 200 characters is an error saying the entry is one event in one sentence and the overflow belongs in the description or a mel; a `kind` outside note / question / blocker is an error; writing to a hive the caller does not own is an error.
 

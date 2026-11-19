@@ -1,0 +1,19 @@
+{
+  "id": "5d3b8e21-9c47-4a06-b1f8-7e2a6c0d4f93",
+  "hive_id": "9f2c1a4e-5b77-4d2a-9c31-7a1e6b0d8f34",
+  "name": "Charge client retry policy: 3 attempts, 200 ms backoff",
+  "summary": "Charge client retries a failed provider call up to 3 attempts with 200 ms fixed backoff, on 502/503/504 (2026-04-30).",
+  "content": "Charge client retries a failed provider call up to 3 attempts with a fixed 200 ms backoff, only on 502/503/504. Recorded 2026-04-30 when the client was first written.",
+  "tags": [
+    "design-decision",
+    "convention"
+  ],
+  "updated_at": "2026-04-30T11:00:00Z",
+  "link_summary": {
+    "total": 0,
+    "outgoing": 0,
+    "incoming": 0
+  },
+  "related_mels": [],
+  "related_tasks": []
+}
