@@ -293,26 +293,11 @@ test('shouldInjectCheckpointRecovery: a write in a PREVIOUS turn does not suppre
 test('buildAdditionalContext: bootstrap only for non-work prompt', () => {
   const context = buildAdditionalContext({ prompt: '今日は良い天気ですか？', entries: [] });
   assert.match(context, /Recent transcript context does not show Melxis context recovery/);
-  // v3 multi-hive recovery: hive_search first (identity), then the anchor hive's
-  // guide scoped by hive id (an owner filter does not narrow anything when you own
-  // several hives),
-  // hive set = own anchor + shared read-only, task_search only when an own anchor
-  // resolves. The steps must match on_session_start.mjs — the two hooks are the same
-  // recovery flow reached by different triggers, and a divergence here means recall
-  // changes depending on which one fired.
-  assert.match(context, /hive_search\(query: "<inferred project name>"\).{0,4}first/);
-  assert.match(context, /hive_context_get\(hive_id: "<own anchor hive id>"\)/);
-  // recent activity arrives with the guide in the same read; no separate
-  // task_search step at session start (that step was the one agents skipped)
-  assert.match(context, /recent activity/);
-  assert.doesNotMatch(context, /followed by `task_search/);
-  assert.match(context, /identify hives by id \+ `own`, never by name/);
-  // The gate has to cover hive_context_get and task recovery together. Gating only
-  // one of them leaves a path where a user with no own anchor is told to make an
-  // own-hive-only read.
-  assert.match(context, /only if an own anchor hive is resolved — call `hive_context_get/);
-  assert.match(context, /shared-only mode and skip both `hive_context_get` and task recovery/);
-  assert.match(context, /Tasks are private to each account/i);
+  // The reminder names the skill that holds the recovery flow and carries no
+  // step of its own: the flow has one copy, pinned in the memory skill below.
+  assert.match(context, /\*\*melxis-memory\*\* skill/);
+  assert.match(context, /load it and restore the context as it describes before answering/);
+  assert.doesNotMatch(context, /hive_search|hive_context_get/);
   assert.doesNotMatch(context, /<cwd basename>|<repo name>|raw filesystem paths/i);
   assert.doesNotMatch(context, /task_create/);
 });
@@ -323,14 +308,7 @@ test('buildAdditionalContext: combines bootstrap and task directive for multi-st
     entries: [],
   });
   assert.match(context, /Recent transcript context does not show Melxis context recovery/);
-  assert.match(context, /hive_search\(query: "<inferred project name>"\).{0,4}first/);
-  assert.match(context, /hive_context_get\(hive_id: "<own anchor hive id>"\)/);
-  assert.match(context, /recent activity/);
-  // The gate has to cover hive_context_get and task recovery together. Gating only
-  // one of them leaves a path where a user with no own anchor is told to make an
-  // own-hive-only read.
-  assert.match(context, /only if an own anchor hive is resolved — call `hive_context_get/);
-  assert.doesNotMatch(context, /followed by `task_search/);
+  assert.match(context, /\*\*melxis-memory\*\* skill/);
   assert.match(context, /task_update/);
   assert.match(context, /task_create/);
   assert.match(context, /read-only Q&A still needs session context recovery/);
@@ -361,7 +339,7 @@ test('main hook emits UserPromptSubmit additionalContext JSON', () => {
   const output = JSON.parse(child.stdout);
   assert.equal(output.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
   assert.match(output.hookSpecificOutput.additionalContext, /Melxis context recovery/);
-  assert.match(output.hookSpecificOutput.additionalContext, /hive_search\(query: "<inferred project name>"\)/);
+  assert.match(output.hookSpecificOutput.additionalContext, /\*\*melxis-memory\*\* skill/);
   assert.match(output.hookSpecificOutput.additionalContext, /task_create/);
 });
 
@@ -374,7 +352,7 @@ test('main hook emits bootstrap JSON for cleared-context prompt', () => {
   const output = JSON.parse(child.stdout);
   assert.equal(output.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
   assert.match(output.hookSpecificOutput.additionalContext, /Melxis context recovery/);
-  assert.match(output.hookSpecificOutput.additionalContext, /hive_search\(query: "<inferred project name>"\)/);
+  assert.match(output.hookSpecificOutput.additionalContext, /\*\*melxis-memory\*\* skill/);
   assert.doesNotMatch(output.hookSpecificOutput.additionalContext, /task_create/);
 });
 
@@ -630,192 +608,95 @@ test('shouldInjectCheckpointRecovery: budget counts only nags after the latest b
   assert.equal(result.inject, true);
 });
 
-// --- recovery flow parity between hooks -----------------------------------
+// --- one recovery flow, in the memory skill --------------------------------
 //
-// SessionStart and UserPromptSubmit are two triggers into the same recovery
-// flow, so when the steps drift, recall depends on which hook happened to fire.
-// That is not hypothetical: UserPromptSubmit was once left behind on the owner
-// filter, and an account owning several hives got back every project's mels.
-// The wording may differ between them; the shape of the calls may not.
-test('bootstrap: SessionStart and UserPromptSubmit prescribe the same recall steps', () => {
-  const here = new URL('.', import.meta.url).pathname;
-  const sessionStart = readFileSync(join(here, '..', '..', 'agent-plugin', 'scripts', 'on_session_start.mjs'), 'utf8');
-  const userPrompt = readFileSync(join(here, '..', '..', 'agent-plugin', 'scripts', 'on_user_prompt_submit.mjs'), 'utf8');
+// SessionStart and UserPromptSubmit used to carry a copy of the recovery flow
+// each, and the copies drifted: UserPromptSubmit was once left behind on the
+// owner filter, and an account owning several hives got back every project's
+// mels. Both now name the melxis-memory skill and carry no steps, so the shape
+// of the calls is pinned where the one copy lives.
+const HERE = new URL('.', import.meta.url).pathname;
+const MEMORY_SKILL = readFileSync(join(HERE, '..', '..', 'agent-plugin', 'skills', 'memory', 'SKILL.md'), 'utf8');
+const SESSION_START = join(HERE, '..', '..', 'agent-plugin', 'scripts', 'on_session_start.mjs');
+const sessionStartOut = (source) => spawnSync(process.execPath, [SESSION_START], { input: JSON.stringify({ source }), encoding: 'utf8' }).stdout;
+const bootstrapReminder = () => {
+  const userPrompt = readFileSync(join(HERE, '..', '..', 'agent-plugin', 'scripts', 'on_user_prompt_submit.mjs'), 'utf8');
+  const start = userPrompt.indexOf('const BOOTSTRAP_TEMPLATE = `');
+  assert.ok(start >= 0, 'on_user_prompt_submit.mjs has no BOOTSTRAP_TEMPLATE');
+  return userPrompt.slice(start, userPrompt.indexOf('\n`;', start)).replaceAll('\\`', '`');
+};
+const recoveryPaths = () => [
+  ...['startup', 'resume', 'compact', 'clear'].map((source) => ({ name: `SessionStart ${source}`, text: sessionStartOut(source) })),
+  { name: 'BOOTSTRAP_TEMPLATE', text: bootstrapReminder() },
+];
+
+test('recovery: every path names the memory skill, and the skill prescribes the recall steps', () => {
+  for (const { name, text } of recoveryPaths()) {
+    assert.match(text, /\*\*melxis-memory\*\*/, `${name} does not name the memory skill`);
+  }
+  assert.doesNotMatch(bootstrapReminder(), /hive_context_get|hive_search/, 'the per-prompt reminder carries a recall step of its own');
 
   const REQUIRED = [
-    // the guide, the mels it points at and the recent activity come back in one
-    // call, from a given hive id — there is no separate task_search step
-    'hive_context_get(hive_id: "<own anchor hive id',
+    // the guide and the recent activity come back in one call, made on own hives
+    'Read `hive_context_get` for each own hive (`own: true`)',
     'recent activity',
-    // with no own anchor, neither the guide nor tasks are fetched — gating only
-    // one of them is what went wrong before
-    'skip both `hive_context_get` and task recovery',
+    // with no own anchor, neither the guide nor tasks are fetched
+    'operate in shared-only mode',
+    'skip task recovery entirely',
   ];
-
-  // on_session_start.mjs holds three near-identical blocks: STARTUP, RESUME and
-  // COMPACT. Matching against the whole file passes as long as any one of them
-  // contains the needle, so a single block left on older wording stays green —
-  // which is exactly how RESUME and COMPACT kept gating only task_search on the
-  // own anchor. Slice the blocks apart and check each one.
-  // The step text lives inside template literals, so backticks appear escaped as
-  // \` in the source. Writing that escape into every needle would be unreadable;
-  // strip it before comparing instead.
-  const unescape = (s) => s.replaceAll('\\`', '`');
-
-  const BLOCKS = ['STARTUP_BLOCK', 'RESUME_BLOCK', 'COMPACT_BLOCK'];
-  const blockBodies = BLOCKS.map((name) => {
-    const start = sessionStart.indexOf(`const ${name} = \``);
-    assert.ok(start >= 0, `on_session_start.mjs has no ${name}`);
-    const end = sessionStart.indexOf('\n`;', start);
-    assert.ok(end > start, `could not find the end of ${name}`);
-    return { name, body: unescape(sessionStart.slice(start, end)) };
-  });
-
-  const userPromptText = unescape(userPrompt);
-
-  for (const needle of REQUIRED) {
-    for (const { name, body } of blockBodies) {
-      assert.ok(body.includes(needle), `${name} in on_session_start.mjs is missing "${needle}"`);
-    }
-    assert.ok(
-      userPromptText.includes(needle),
-      `on_user_prompt_submit.mjs is missing "${needle}" — it has drifted from SessionStart`,
-    );
-  }
+  for (const needle of REQUIRED) assert.ok(MEMORY_SKILL.includes(needle), `memory skill is missing "${needle}"`);
 
   // Guard against the superseded steps coming back. Filtering by owner does not
   // narrow anything once you own several hives — it returns every project's
-  // mels. Filtering by hive_ids was correct, but fetching the hive's control
-  // surface with a tag search costs an extra round trip and leaves a path that
-  // proceeds without ever reading it. The control surface is now the guide, and
-  // `mel_search` cannot reach it at all.
+  // mels. The control surface is now the guide, and `mel_search` cannot reach it.
   const STALE = [
     'tags: ["project-orientation"], owner_account_ids',
     'tags: ["project-orientation"], hive_ids',
   ];
   for (const needle of STALE) {
-    assert.ok(!sessionStart.includes(needle), `on_session_start.mjs still carries the superseded step "${needle}"`);
-    assert.ok(!userPrompt.includes(needle), `on_user_prompt_submit.mjs still carries the superseded step "${needle}"`);
+    assert.ok(!MEMORY_SKILL.includes(needle), `memory skill still carries the superseded step "${needle}"`);
+    for (const { name, text } of recoveryPaths()) assert.ok(!text.includes(needle), `${name} still carries "${needle}"`);
   }
 });
 
 // hive_context_get reads own hives only, so a user whose own anchor did not
 // resolve must not be told to call it. Placing the condition after the call
 // means the model acts on the instruction it read first and meets the condition
-// afterwards. Merely containing "skip both ..." is not enough to catch that —
-// BOOTSTRAP_TEMPLATE was left in exactly that shape. Pin the condition ahead of
-// the call on all four paths.
+// afterwards. Pin the condition ahead of the call in the step that makes it.
 test('the own-anchor condition precedes the hive_context_get call', () => {
-  const here = new URL('.', import.meta.url).pathname;
-  const unescape = (s) => s.replaceAll('\\`', '`');
-  const GATE = /only if (step 2 resolved an own anchor hive|an own anchor hive is resolved)/i;
-
-  const sessionStart = unescape(readFileSync(join(here, '..', '..', 'agent-plugin', 'scripts', 'on_session_start.mjs'), 'utf8'));
-  const userPrompt = unescape(readFileSync(join(here, '..', '..', 'agent-plugin', 'scripts', 'on_user_prompt_submit.mjs'), 'utf8'));
-
-  const blocks = [
-    ...['STARTUP_BLOCK', 'RESUME_BLOCK', 'COMPACT_BLOCK'].map((name) => {
-      const start = sessionStart.indexOf(`const ${name} = \``);
-      return { name, body: sessionStart.slice(start, sessionStart.indexOf('\n`;', start)) };
-    }),
-    (() => {
-      const start = userPrompt.indexOf('const BOOTSTRAP_TEMPLATE = `');
-      return { name: 'BOOTSTRAP_TEMPLATE', body: userPrompt.slice(start, userPrompt.indexOf('\n`;', start)) };
-    })(),
-  ];
-
-  for (const { name, body } of blocks) {
-    const call = body.indexOf('hive_context_get');
-    assert.ok(call >= 0, `${name} does not instruct hive_context_get`);
-    const gate = body.search(GATE);
-    assert.ok(gate >= 0, `${name} has no own-anchor condition`);
-    assert.ok(gate < call, `${name}: the condition comes after the hive_context_get call`);
-  }
+  const step = MEMORY_SKILL.split('\n').find((line) => line.startsWith('3. '));
+  assert.ok(step, 'memory skill has no session-start step 3');
+  // The condition is part of the sentence that names the call, so the call is
+  // never read without it.
+  assert.match(step, /^3\. Read `hive_context_get` for each own hive \(`own: true`\)/, 'step 3 does not limit hive_context_get to own hives in the sentence that names it');
 });
 
 // The guide has two sides — read and follow it, and record what the user states
-// — and only the second lived inside STARTUP_BLOCK. A session that began with
-// a resume therefore never received the cue to write, so a user stating a
-// standing agreement produced no guide_edit (observed 2026-07-27). The moment an
-// agreement is stated is not tied to session start, so the cue belongs in
-// RULES_POINTER_BLOCK, which the source appends on all four paths.
-test('the cue to write the guide reaches the startup, resume and compact paths alike', () => {
-  const here = new URL('.', import.meta.url).pathname;
-  const sessionStart = readFileSync(join(here, '..', '..', 'agent-plugin', 'scripts', 'on_session_start.mjs'), 'utf8');
-
-  for (const source of ['startup', 'resume', 'compact', 'clear']) {
-    const { stdout: out } = spawnSync(process.execPath, [join(here, '..', '..', 'agent-plugin', 'scripts', 'on_session_start.mjs')], {
-      input: JSON.stringify({ source }),
-      encoding: 'utf8',
-    });
-    assert.match(out, /guide_edit/, `source=${source} output carries no cue to write the guide`);
-    assert.match(out, /guide_patch/, `source=${source} output does not mention guide_patch`);
+// — and the cue to write once lived only in the startup text, so a session that
+// began with a resume never received it and a stated agreement produced no
+// guide_edit (observed 2026-07-27). The cue now lives in the memory skill, and
+// what has to hold on every path is that the skill is named there.
+test('the cue to write the guide is in the memory skill, which every recovery path names', () => {
+  assert.match(MEMORY_SKILL, /guide_edit/);
+  assert.match(MEMORY_SKILL, /guide_patch/);
+  for (const { name, text } of recoveryPaths()) {
+    assert.match(text, /\*\*melxis-memory\*\*/, `${name} does not name the memory skill`);
     // the superseded tool names must not survive anywhere in the injected text
-    assert.doesNotMatch(
-      out,
-      /\brules_(?:get|edit|patch)\b/,
-      `source=${source} output still names a tool the server no longer has`,
-    );
+    assert.doesNotMatch(text, /\brules_(?:get|edit|patch)\b/, `${name} still names a tool the server no longer has`);
   }
-
-  // the read-and-follow side reaches every path too (pinning what already held)
-  assert.ok(
-    (sessionStart.match(/hive guide|hive's guide/g) ?? []).length >= 3,
-    'the instruction to follow the hive guide is not present in all three blocks',
-  );
 });
 
-// An agent whose hives do not fit the work in front of it can recall (shared
-// and unrelated hives are readable) but has nowhere to write: every write path
-// needs a hive that fits, and nothing in the injected text ever said how to get
-// one or where a note with no project belongs. The memory loop therefore never
-// starts, silently. The cue that closes this fires at the first save-worthy
-// moment rather than at session start, so — like the cue to write the guide —
-// it belongs in RULES_POINTER_BLOCK, which reaches startup/resume/compact.
-// BOOTSTRAP_TEMPLATE is the fourth path and lives in the other hook file, which
-// receives nothing from on_session_start.mjs, so it carries a hand-mirrored
-// copy. Two hand-kept copies drift unless both are pinned: assert the fourth
-// path directly instead of inferring it from the other three.
-//
-// The needles are fragments of HIVE_CUE_SHORT; the full verbatim wording is
-// pinned once, in client-surface-language.test.mjs.
-test('the no-fitting-hive cue reaches all four recovery paths', () => {
-  const here = new URL('.', import.meta.url).pathname;
+// An agent whose hives do not fit the work in front of it can recall but has
+// nowhere to write, and the memory loop never starts, silently. The cue that
+// closes this is in the memory skill (its full wording is pinned in
+// client-surface-language.test.mjs); here, that its parts are all there.
+test('the no-fitting-hive cue is in the memory skill', () => {
   const NEEDLES = [
-    // the condition — a project with no hive that fits it, owning none at all
-    // being one case of that rather than the whole rule
-    'When a clear project has no fitting own hive (or you own none at all)',
-    // the action, at the first save-worthy moment, with the name to suggest
-    'propose creating one at the first save-worthy mel or task with `hive_create`',
-    // hive creation is the one write that asks, even under the auto policy
-    'hive creation asks the user even under auto write policy',
-    // and the new hive gets its guide from what the user just said
-    'write its first guide with `guide_edit` from the purpose the user just stated',
-    // the third clause: a note with no project needs no proposal, it has a home
-    'A stray note that belongs to no project goes to the Default hive',
-    // and the way to find that home again without a query
-    'an argless `hive_search` lists every hive you can reach',
+    'propose creating one at the first save-worthy mel or task with',
+    'hive_create',
+    'Default hive',
   ];
-
-  for (const source of ['startup', 'resume', 'compact', 'clear']) {
-    const { stdout: out } = spawnSync(process.execPath, [join(here, '..', '..', 'agent-plugin', 'scripts', 'on_session_start.mjs')], {
-      input: JSON.stringify({ source }),
-      encoding: 'utf8',
-    });
-    for (const needle of NEEDLES) {
-      assert.ok(out.includes(needle), `source=${source} output is missing "${needle}"`);
-    }
-  }
-
-  // The fourth path: the UserPromptSubmit reminder, checked as its own block so
-  // a copy that only sits elsewhere in the file cannot stand in for it.
-  const userPrompt = readFileSync(join(here, '..', '..', 'agent-plugin', 'scripts', 'on_user_prompt_submit.mjs'), 'utf8');
-  const start = userPrompt.indexOf('const BOOTSTRAP_TEMPLATE = `');
-  assert.ok(start >= 0, 'on_user_prompt_submit.mjs has no BOOTSTRAP_TEMPLATE');
-  const bootstrap = userPrompt.slice(start, userPrompt.indexOf('\n`;', start)).replaceAll('\\`', '`');
-  for (const needle of NEEDLES) {
-    assert.ok(bootstrap.includes(needle), `BOOTSTRAP_TEMPLATE is missing "${needle}"`);
-  }
+  for (const needle of NEEDLES) assert.ok(MEMORY_SKILL.includes(needle), `memory skill is missing "${needle}"`);
 });
 
 // hive_context_get and guide_* fall outside the <entity>_<verb> shape. Under a

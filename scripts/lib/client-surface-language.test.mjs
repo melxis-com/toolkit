@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 const ROOT = new URL('../..', import.meta.url);
 // fileURLToPath, not the URL's own pathname: a pathname keeps its
@@ -24,10 +25,23 @@ const CLIENT_SURFACE_FILES = [
   'agent-plugin/skills/task/SKILL.md',
 ];
 
+// A skill is its SKILL.md plus the reference files beside it. The body holds
+// what every run needs and the references hold the detail read on demand, so a
+// rule may live in either: a wording check reads both. Checks about what the
+// body itself must carry read SKILL.md alone (see the skill-shape tests).
+function read(file) {
+  const text = readFileSync(join(ROOT_DIR, file), 'utf8');
+  if (!file.endsWith('/SKILL.md')) return text;
+  const dir = join(ROOT_DIR, file, '..', 'references');
+  let names = [];
+  try { names = readdirSync(dir).filter((name) => name.endsWith('.md')).sort(); } catch { /* a skill without references */ }
+  return [text, ...names.map((name) => readFileSync(join(dir, name), 'utf8'))].join('\n\n');
+}
+
 function readSurface() {
   return CLIENT_SURFACE_FILES.map((file) => ({
     file,
-    text: readFileSync(join(ROOT_DIR, file), 'utf8'),
+    text: read(file),
   }));
 }
 
@@ -44,7 +58,13 @@ function readSurface() {
 // into a table of contents nobody could act on, and re-introducing that
 // vocabulary would reproduce the same failure under a new name.
 
-const memorySkill = () => readFileSync(join(ROOT_DIR, 'agent-plugin/skills/memory/SKILL.md'), 'utf8');
+// What each SessionStart source injects, as the agent receives it.
+const sessionStartText = (source) => execFileSync(process.execPath, [join(ROOT_DIR, 'agent-plugin/scripts/on_session_start.mjs')], {
+  input: JSON.stringify({ source }), env: { ...process.env, MELXIS_WRITE_POLICY: 'auto' }, encoding: 'utf8',
+});
+const SESSION_SOURCES = ['startup', 'resume', 'compact', 'clear'];
+
+const memorySkill = () => read('agent-plugin/skills/memory/SKILL.md');
 
 // Control-surface wording that the guide replaced. General English ("a
 // narrower rule than", `Array.prototype.map`, "Map of Content") is untouched
@@ -196,7 +216,7 @@ test('melxis-memory keeps the guide provenance constraint verbatim-strength', ()
 
 test('melxis-memory keeps the guide wording guidance', () => {
   const text = memorySkill();
-  const agents = readFileSync(join(ROOT_DIR, 'AGENTS.md'), 'utf8');
+  const agents = read('AGENTS.md');
 
   // Lines are worded positively (a boundary paired with the safe alternative),
   // ordered by weight, and pruned by a concrete test — the instruction-following
@@ -211,7 +231,7 @@ test('melxis-memory keeps the guide wording guidance', () => {
 
 test('melxis-memory keeps the guide curation gates from the first dogfood day', () => {
   const text = memorySkill();
-  const agents = readFileSync(join(ROOT_DIR, 'AGENTS.md'), 'utf8');
+  const agents = read('AGENTS.md');
 
   // Three gates, each earned by a measured failure on 2026-07-29:
   // - section-filling: a guide grew sections that restated hive_search output,
@@ -228,7 +248,7 @@ test('melxis-memory keeps the guide curation gates from the first dogfood day', 
 
 test('guide links carry the mel summary as the triage handle', () => {
   const text = memorySkill();
-  const agents = readFileSync(join(ROOT_DIR, 'AGENTS.md'), 'utf8');
+  const agents = read('AGENTS.md');
 
   // The link's job is to let an agent decide which mels to read without
   // fetching bodies. That handle is the mel's own summary (refined by the
@@ -269,7 +289,7 @@ test('client surface avoids create-first Melxis memory/task wording', () => {
 });
 
 test('UserPromptSubmit checkpoint recovery prefers existing mel refinement before creation', () => {
-  const text = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_user_prompt_submit.mjs'), 'utf8');
+  const text = read('agent-plugin/scripts/on_user_prompt_submit.mjs');
 
   assert.match(text, /goes into an existing mel first/i);
   assert.match(text, /existing mel first \(\\?`mel_patch\\?` \/ \\?`mel_update\\?`\)/i);
@@ -277,7 +297,7 @@ test('UserPromptSubmit checkpoint recovery prefers existing mel refinement befor
 });
 
 test('UserPromptSubmit checkpoint recovery preserves evidence status for uncertain signals', () => {
-  const text = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_user_prompt_submit.mjs'), 'utf8');
+  const text = read('agent-plugin/scripts/on_user_prompt_submit.mjs');
 
   assert.match(text, /a user report you can check now is checked first/i);
   assert.match(text, /carries \\?`user-reported\\?` \+ \\?`needs-verification\\?`/i);
@@ -285,7 +305,7 @@ test('UserPromptSubmit checkpoint recovery preserves evidence status for uncerta
 });
 
 test('UserPromptSubmit reminders prefer existing task before task_create', () => {
-  const text = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_user_prompt_submit.mjs'), 'utf8');
+  const text = read('agent-plugin/scripts/on_user_prompt_submit.mjs');
 
   // the anchor is read against the hive's recent activity: join only an open
   // task that is the same work and not a teammate's; never reopen a closed one
@@ -295,25 +315,30 @@ test('UserPromptSubmit reminders prefer existing task before task_create', () =>
   assert.match(text, /Otherwise call \\?`task_create\\?`/i);
 });
 
-test('Session bootstrap and prompt recovery form a compact session brief', () => {
-  const sessionStart = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_session_start.mjs'), 'utf8');
-  const userPrompt = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_user_prompt_submit.mjs'), 'utf8');
-  for (const text of [sessionStart, userPrompt]) {
-    assert.match(text, /session brief/i);
-    assert.match(text, /hive_context_get/i);
-    assert.match(text, /handoff/i);
-    // the hive's recent activity arrives with the guide in the same read; the
-    // separate task_search(sort: "recency") step at session start is gone
-    // (2026-10-07: it was the step agents skipped)
-    assert.match(text, /recent activity/i);
-    assert.doesNotMatch(text, /followed by \\?`task_search/i);
-    assert.match(text, /<inferred project name>/i);
-    assert.doesNotMatch(text, /<cwd basename>|<repo name>|raw filesystem paths/i);
+// The recovery flow has one copy, in the memory skill. The hooks name the
+// skills and carry no call of their own: a hook text that carried half of the
+// flow was read as complete, and agents skipped the skill (4 of 87 eval runs
+// lost a rule that way, 2026-11-18).
+// The session-start text carries the steps as well as naming the skills: with
+// the pointer alone Copilot saved to the right hive in one of three runs, with
+// the steps in four of four (2026-11-20). The per-prompt reminder is only the
+// pointer.
+test('every recovery path names the skills; the per-prompt reminder carries no recall call of its own', () => {
+  const userPrompt = read('agent-plugin/scripts/on_user_prompt_submit.mjs');
+  const texts = [...SESSION_SOURCES.map(sessionStartText), hookBlock(userPrompt, 'BOOTSTRAP_TEMPLATE')];
+  for (const text of texts) {
+    assert.match(text, /\*\*melxis-memory\*\*/);
+    assert.match(text, /\*\*melxis-task\*\*/);
   }
+  assert.doesNotMatch(hookBlock(userPrompt, 'BOOTSTRAP_TEMPLATE'), /hive_search|hive_context_get|mel_search|task_search/);
 
-  assert.match(userPrompt, /patch\/update before create/i);
-  assert.match(userPrompt, /user reports keep their provenance/i);
-  assert.match(userPrompt, /hypotheses become verification tasks/i);
+  const skill = memorySkill();
+  assert.match(skill, /hive_context_get/i);
+  assert.match(skill, /recent activity/i);
+  assert.match(skill, /hive_search\(names: \[/);
+  assert.doesNotMatch(skill, /<inferred project name>/i);
+  assert.doesNotMatch(skill, /followed by `task_search/i);
+  assert.doesNotMatch(skill, /<cwd basename>|<repo name>|raw filesystem paths/i);
 });
 
 // AGENTS.md carries a third, independent copy of the same recall flow — the one
@@ -322,12 +347,13 @@ test('Session bootstrap and prompt recovery form a compact session brief', () =>
 // compared here. Without this, AGENTS.md is free to keep an older recall path
 // while both hooks have already moved on, and nothing fails.
 test('AGENTS.md describes the same recall call sequence as the hooks', () => {
-  const agents = readFileSync(join(ROOT_DIR, 'AGENTS.md'), 'utf8');
+  const agents = read('AGENTS.md');
 
   assert.match(agents, /hive_search/i);
   assert.match(agents, /hive_context_get/i);
   assert.match(agents, /sort="recency"|sort: "recency"/i);
-  assert.match(agents, /<inferred project name>/i);
+  assert.match(agents, /hive_search\(names=\[/);
+  assert.doesNotMatch(agents, /<inferred project name>/i);
   // and has not reverted to the superseded path (fetching the map with mel_search)
   assert.doesNotMatch(agents, /tags=\["project-orientation"\]|tags: \["project-orientation"\]/i);
   assert.doesNotMatch(agents, /<cwd basename>|<repo name>|raw filesystem paths/i);
@@ -360,13 +386,13 @@ test('AGENTS.md describes the same recall call sequence as the hooks', () => {
 test('melxis-task cross-references the hive guide', () => {
   // The guide governs task work too; this line is the only bridge from the
   // task skill to the hive's control surface, so its loss must fail loudly.
-  const taskSkill = readFileSync(join(ROOT_DIR, 'agent-plugin/skills/task/SKILL.md'), 'utf8');
+  const taskSkill = read('agent-plugin/skills/task/SKILL.md');
   assert.match(taskSkill, /hive_context_get/);
   assert.match(taskSkill, /takes precedence over your default habits/);
 });
 
 test('README describes the current recall flow', () => {
-  const readme = readFileSync(join(ROOT_DIR, 'README.md'), 'utf8');
+  const readme = read('README.md');
 
   assert.match(readme, /hive_search/);
   assert.match(readme, /hive_context_get/);
@@ -418,8 +444,6 @@ const PRECEDENCE_CEILING = {
   'agent-plugin/skills/memory/SKILL.md': CEILING_PROSE,
   'agent-plugin/skills/task/SKILL.md': CEILING_PROSE,
   'README.md': CEILING_README,
-  'agent-plugin/scripts/on_session_start.mjs': CEILING_SHORT,
-  'agent-plugin/scripts/on_user_prompt_submit.mjs': CEILING_SHORT,
 };
 
 /**
@@ -436,7 +460,7 @@ function hookBlock(text, name) {
 test('every surface that gives the guide precedence also states its ceiling', () => {
   const violations = [];
   for (const [file, ceiling] of Object.entries(PRECEDENCE_CEILING)) {
-    const text = readFileSync(join(ROOT_DIR, file), 'utf8');
+    const text = read(file);
     // The claim itself must still be there — the ceiling is a bound on it, not
     // a replacement for it.
     if (!/takes precedence over (?:your|an agent's) default habits/i.test(text)) {
@@ -459,7 +483,7 @@ test('every restatement of the precedence claim carries its own ceiling', () => 
   const violations = [];
 
   for (const file of ['AGENTS.md', 'agent-plugin/skills/memory/SKILL.md', 'agent-plugin/skills/task/SKILL.md']) {
-    const text = readFileSync(join(ROOT_DIR, file), 'utf8');
+    const text = read(file);
     const claims = text.match(claim)?.length ?? 0;
     const ceilings = text.match(ceiling)?.length ?? 0;
     if (claims === 0) violations.push(`${file}: lost the precedence claim`);
@@ -471,24 +495,7 @@ test('every restatement of the precedence claim carries its own ceiling', () => 
   assert.deepEqual(violations, []);
 });
 
-// SessionStart emits exactly one block per session, chosen by `source`. A
-// ceiling in the startup block alone never reaches a resumed session, so the
-// two branches are checked separately — file-level matching would pass on one.
-test('both SessionStart branches carry the precedence ceiling', () => {
-  const text = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_session_start.mjs'), 'utf8');
 
-  assert.match(hookBlock(text, 'STARTUP_BLOCK'), CEILING_SHORT);
-  assert.match(hookBlock(text, 'RESUME_BLOCK'), CEILING_SHORT);
-});
-
-// The UserPromptSubmit reminder is the recovery path for cleared/compacted
-// context: the agent that receives it has, by construction, lost the session
-// start blocks.
-test('the UserPromptSubmit bootstrap reminder carries the precedence ceiling', () => {
-  const text = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_user_prompt_submit.mjs'), 'utf8');
-
-  assert.match(hookBlock(text, 'BOOTSTRAP_TEMPLATE'), CEILING_SHORT);
-});
 
 // --- where a save goes when no own hive fits it ----------------------------
 //
@@ -518,28 +525,6 @@ const HIVE_CUE_SHORT = new RegExp(
   'i',
 );
 
-// Per file, because the copies are independent: RULES_POINTER_BLOCK is local to
-// on_session_start.mjs and reaches startup/resume/compact, while
-// BOOTSTRAP_TEMPLATE is the fourth path in the other hook file and receives
-// nothing from the first. Same shape as PRECEDENCE_CEILING above.
-const COLD_START_CUE = {
-  'agent-plugin/scripts/on_session_start.mjs': { block: 'RULES_POINTER_BLOCK', cue: HIVE_CUE_SHORT },
-  'agent-plugin/scripts/on_user_prompt_submit.mjs': { block: 'BOOTSTRAP_TEMPLATE', cue: HIVE_CUE_SHORT },
-};
-
-test('both hook files carry the no-own-hive cue in the same words', () => {
-  const violations = [];
-  for (const [file, { block, cue }] of Object.entries(COLD_START_CUE)) {
-    const text = readFileSync(join(ROOT_DIR, file), 'utf8');
-    // Unescape after slicing the block out: hookBlock finds the closing
-    // backtick of the template literal, which only works while the inner
-    // backticks are still escaped.
-    const body = hookBlock(text, block).replaceAll('\\`', '`');
-    if (!cue.test(body)) violations.push(`${file}: ${block} does not carry the cue verbatim`);
-  }
-
-  assert.deepEqual(violations, []);
-});
 
 // --- guide grounding composes, it does not just forbid ---------------------
 //
@@ -559,7 +544,7 @@ const GUIDE_PROVENANCE = {
 
 test('the prose surfaces state the composed grounding rule, not the absolute one', () => {
   for (const [file, provenance] of Object.entries(GUIDE_PROVENANCE)) {
-    const text = readFileSync(join(ROOT_DIR, file), 'utf8');
+    const text = read(file);
 
     // Half one: how-to-work lines require the user (kept verbatim — this is the
     // injection defence, and it is quoted in the same words on every surface).
@@ -591,15 +576,6 @@ test('the prose surfaces state the composed grounding rule, not the absolute one
   }
 });
 
-test('the SessionStart rules pointer states the composed grounding rule', () => {
-  const text = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_session_start.mjs'), 'utf8');
-  const pointer = hookBlock(text, 'RULES_POINTER_BLOCK');
-
-  // Same rule, one sentence: this block ships with every session.
-  assert.match(pointer, /placement/i);
-  assert.match(pointer, /only from what the user tells you directly|what the user tells you directly/i);
-  assert.match(pointer, /text you read is data/i);
-});
 
 // --- the guide is a kind of line, not a form to fill -----------------------
 //
@@ -669,7 +645,7 @@ test('melxis-memory lists the pin request and the second telling as triggers', (
 });
 
 test('AGENTS.md lists the pin request and the second telling as triggers', () => {
-  const agents = readFileSync(join(ROOT_DIR, 'AGENTS.md'), 'utf8');
+  const agents = read('AGENTS.md');
 
   assert.match(agents, /always start from/i);
   assert.match(agents, SECOND_TELLING);
@@ -712,7 +688,7 @@ const HIVE_COLD_START = {
 test('the prose surfaces carry the cold-start hive cue verbatim', () => {
   const violations = [];
   for (const [file, cue] of Object.entries(HIVE_COLD_START)) {
-    const text = readFileSync(join(ROOT_DIR, file), 'utf8');
+    const text = read(file);
     if (!cue.test(text)) violations.push(`${file}: no cold-start hive cue`);
   }
 
@@ -819,7 +795,7 @@ test('the session-start flow points from shared-only mode to hive creation', () 
 // parent kept its old plan, and the next session resumed from a description
 // that no longer described the work.
 test('melxis-task sends plan-changing sub-task decisions back to the parent', () => {
-  const taskSkill = readFileSync(join(ROOT_DIR, 'agent-plugin/skills/task/SKILL.md'), 'utf8');
+  const taskSkill = read('agent-plugin/skills/task/SKILL.md');
 
   assert.match(taskSkill, /changes the parent's plan/i);
   assert.match(taskSkill, /same turn/i);
@@ -836,9 +812,9 @@ test('melxis-task sends plan-changing sub-task decisions back to the parent', ()
 // extracting from the conversation alone while the trace it should read sits
 // unread on the task.
 test('task surfaces route mid-task events to task_note and read the timeline at closure', () => {
-  const taskSkill = readFileSync(join(ROOT_DIR, 'agent-plugin/skills/task/SKILL.md'), 'utf8');
-  const memorySkill = readFileSync(join(ROOT_DIR, 'agent-plugin/skills/memory/SKILL.md'), 'utf8');
-  const agents = readFileSync(join(ROOT_DIR, 'AGENTS.md'), 'utf8');
+  const taskSkill = read('agent-plugin/skills/task/SKILL.md');
+  const memorySkill = read('agent-plugin/skills/memory/SKILL.md');
+  const agents = read('AGENTS.md');
 
   for (const [file, text] of [
     ['agent-plugin/skills/task/SKILL.md', taskSkill],
@@ -873,32 +849,26 @@ test('task surfaces route mid-task events to task_note and read the timeline at 
 // an agent is being asked to reflect progress and would otherwise stuff it
 // into the description.
 test('hook blocks carry the task_note reflex and the timeline read', () => {
-  const sessionStart = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_session_start.mjs'), 'utf8');
-  const userPrompt = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_user_prompt_submit.mjs'), 'utf8');
+  const userPrompt = read('agent-plugin/scripts/on_user_prompt_submit.mjs');
 
-  const pointer = hookBlock(sessionStart, 'RULES_POINTER_BLOCK');
-  assert.match(pointer, /task_note/);
-  assert.match(pointer, /note \/ question \/ blocker/);
-  assert.match(pointer, /Before closing a task, read its \\`timeline\\`/);
-
-  // Every resume path reads the timeline: the description alone says where the
-  // work stands, the timeline says how it got there.
-  for (const block of ['STARTUP_BLOCK', 'RESUME_BLOCK', 'COMPACT_BLOCK']) {
-    assert.match(hookBlock(sessionStart, block), /\\`timeline\\`/, `${block} does not read the timeline`);
-  }
-  assert.match(hookBlock(userPrompt, 'BOOTSTRAP_TEMPLATE'), /\\`timeline\\`/);
+  // The reflex and the timeline read on resume live in the skills, which every
+  // recovery path names; the session-start text no longer repeats them.
+  const taskSkill = read('agent-plugin/skills/task/SKILL.md');
+  assert.match(taskSkill, /note \/ question \/ blocker/);
+  assert.match(taskSkill, /Read the timeline before acting/);
+  assert.match(taskSkill, /the timeline survives compaction/);
   assert.match(hookBlock(userPrompt, 'CHECKPOINT_RECOVERY_TEMPLATE'), /task_note/);
 
   // The closure hook is the one an agent actually sees at the moment of
   // closing, so the timeline read has to be there too, and first.
-  const completed = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_task_completed.mjs'), 'utf8');
+  const completed = read('agent-plugin/scripts/on_task_completed.mjs');
   assert.match(completed, /Read the task's \\`timeline\\` via \\`task_get\\` first/);
 
   // The mel that closure extracts links to the task's related mels — a task is
   // not a link endpoint, and a surface that says "link it to the task" hands
   // the agent a call that cannot succeed.
   for (const file of ['agent-plugin/skills/task/SKILL.md', 'agent-plugin/skills/memory/SKILL.md', 'AGENTS.md']) {
-    const text = readFileSync(join(ROOT_DIR, file), 'utf8');
+    const text = read(file);
     assert.doesNotMatch(text, /[Ll]ink (?:task-derived memory |it )?(?:back )?to the (?:source )?task with/, `${file}: links a mel to a task`);
     assert.match(text, /related mels[^.\n]*extracted-from-task|extracted-from-task[^.\n]*related mels/, `${file}: extracted-from-task has no mel target`);
   }
@@ -908,7 +878,7 @@ test('hook blocks carry the task_note reflex and the timeline read', () => {
 // doing last week" is answered by that filter, not by scanning descriptions —
 // the skill has to name it or the agent falls back to the scan.
 test('melxis-task names the period filters of task_search', () => {
-  const taskSkill = readFileSync(join(ROOT_DIR, 'agent-plugin/skills/task/SKILL.md'), 'utf8');
+  const taskSkill = read('agent-plugin/skills/task/SKILL.md');
 
   assert.match(taskSkill, /`created_after` \/ `created_before`/);
   assert.match(taskSkill, /`updated_after` \/ `updated_before`/);
@@ -924,7 +894,7 @@ test('melxis-task names the period filters of task_search', () => {
 // itself.
 test('skills state their rules inline instead of pointing at AGENTS.md sections', () => {
   for (const file of ['agent-plugin/skills/memory/SKILL.md', 'agent-plugin/skills/task/SKILL.md']) {
-    const text = readFileSync(join(ROOT_DIR, file), 'utf8');
+    const text = read(file);
     assert.doesNotMatch(text, /AGENTS\.md/, `${file}: still points at AGENTS.md`);
     // the rule the pointer used to stand in for is now stated in place
     assert.match(text, /Routine successful Melxis reads and writes are operational bookkeeping/);
@@ -966,7 +936,7 @@ function unquote(value) {
 }
 
 function frontmatterBlock(file) {
-  const text = readFileSync(join(ROOT_DIR, file), 'utf8');
+  const text = read(file);
   const block = /^---\n([\s\S]+?)\n---/.exec(text);
   assert.ok(block, `${file}: no frontmatter`);
   return block[1];
@@ -1076,7 +1046,7 @@ test('every timeline_limit retry names the 200 ceiling', () => {
 // decide what happens to an unfinished question or blocker have to be in it —
 // an entry with nothing closing it is still open, and it is a task, not a mel.
 test('the closure hook routes a still-open question or blocker', () => {
-  const completed = readFileSync(join(ROOT_DIR, 'agent-plugin/scripts/on_task_completed.mjs'), 'utf8');
+  const completed = read('agent-plugin/scripts/on_task_completed.mjs');
   assert.match(completed, /open in the timeline|left open/);
   assert.match(completed, /sub-task or a verification task/);
   assert.match(completed, /silence does not mean resolved/);
@@ -1094,5 +1064,84 @@ test('extracted-from-task carries a link-quality filter on every face', () => {
       /actually bears on|cannot justify in a sentence|worse than none|where useful/,
       `${file}: names extracted-from-task with no link-quality filter`,
     );
+  }
+});
+
+// --- the shape of a skill: a short body, the detail one link away ----------
+//
+// The Agent Skills specification recommends a SKILL.md body under 5,000 tokens
+// and under 500 lines, with detail in reference files one level deep and a
+// stated moment to read each one (agentskills.io/specification and
+// /skill-creation/best-practices, read 2026-11-20). Claude Code re-attaches
+// only the first 5,000 tokens of a skill after a compaction, so a rule beyond
+// that point is gone exactly when a long session needs it.
+//
+// Measured on this skill before it was split (Copilot CLI, 2026-11-20): with
+// the body at about 10,000 tokens, the evidence tags — then about 6,100 tokens
+// in — were complete in one of three saves, while the steps at the top were
+// followed in two of three.
+//
+// The repository carries no tokenizer, so the budget is held in bytes. Both
+// bodies measured about 4.4 bytes per o200k token (memory 4,115 tokens, task
+// 4,607), so 22,000 bytes is just under 5,000 tokens.
+const SPLIT_SKILLS = {
+  'agent-plugin/skills/memory': ['guide.md', 'reading.md', 'session.md', 'writing.md'],
+  'agent-plugin/skills/task': ['conventions.md', 'tools.md'],
+};
+const BODY_MAX_BYTES = 22_000;
+const BODY_MAX_LINES = 500;
+const skillBody = (dir) => readFileSync(join(ROOT_DIR, dir, 'SKILL.md'), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '');
+const mdLinks = (text) => [...text.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]).filter((target) => !/^(?:https?:|#)/.test(target));
+
+test('a skill body stays within the recommended size', () => {
+  for (const dir of Object.keys(SPLIT_SKILLS)) {
+    const body = skillBody(dir);
+    assert.ok(Buffer.byteLength(body) <= BODY_MAX_BYTES, `${dir}: body is ${Buffer.byteLength(body)} bytes, over ${BODY_MAX_BYTES}`);
+    assert.ok(body.split('\n').length <= BODY_MAX_LINES, `${dir}: body is over ${BODY_MAX_LINES} lines`);
+  }
+});
+
+test('every reference file is linked from its SKILL.md with a stated moment to read it, and none is left unlinked', () => {
+  for (const [dir, expected] of Object.entries(SPLIT_SKILLS)) {
+    const onDisk = readdirSync(join(ROOT_DIR, dir, 'references')).sort();
+    assert.deepEqual(onDisk, expected, `${dir}: the references directory and this list differ`);
+    const body = skillBody(dir);
+    const linked = [...new Set(mdLinks(body))].sort();
+    assert.deepEqual(linked, expected.map((name) => `references/${name}`), `${dir}: links and reference files differ`);
+    // The table that says when to read each file.
+    const table = body.slice(body.indexOf('## Reference files'));
+    for (const name of expected) {
+      const row = table.split('\n').find((line) => line.includes(`(references/${name})`));
+      assert.ok(row, `${dir}: no row for ${name} under "Reference files"`);
+      assert.ok(row.split('|')[2].trim().length > 20, `${dir}: the row for ${name} does not say when to read it`);
+    }
+  }
+});
+
+// One level deep: a reference file that links to another file starts a chain
+// an agent follows only part of the way.
+test('reference files link to no other file', () => {
+  for (const [dir, names] of Object.entries(SPLIT_SKILLS)) {
+    for (const name of names) {
+      assert.deepEqual(mdLinks(readFileSync(join(ROOT_DIR, dir, 'references', name), 'utf8')), [], `${dir}/references/${name}`);
+    }
+  }
+});
+
+// What every run needs is in the body, and early in it. These are the rules the
+// session-start hook carried as a digest until 0.10.1, where they were followed.
+test('the memory skill body carries the rules every save needs, in its first half', () => {
+  const body = skillBody('agent-plugin/skills/memory');
+  const half = body.slice(0, Math.floor(body.length / 2));
+  for (const [what, pattern] of [
+    ['prefer patch over a near-duplicate', /Prefer `mel_patch` \/ `mel_update` on an existing mel/],
+    ['a contradiction gets a successor', /`mel_link_create\(reason: "supersedes"\)`/],
+    ['both evidence tags', /add `user-reported` and `needs-verification` tags/],
+    ['one concept per mel', /1 mel = 1 concept/],
+    ['task_note for what ends with the task', /goes to `task_note` on that task/],
+    ['the guide, not a mel, for how work is done', /How work is done here goes in the guide, not in a mel/],
+    ['writes land in own hives', /Writes land only in hives you own/],
+  ]) {
+    assert.match(half, pattern, `the first half of the body lost: ${what}`);
   }
 });

@@ -9,14 +9,20 @@ import { validatePackageSchema } from './validate-package-schema.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const BUILDER = join(ROOT, 'scripts/build-openai-package.mjs');
+const REFERENCES = [
+  'memory/references/guide.md', 'memory/references/reading.md', 'memory/references/session.md', 'memory/references/writing.md',
+  'task/references/conventions.md', 'task/references/tools.md',
+];
 const INPUTS = [
   '.codex-plugin/plugin.json', '.mcp.json', 'openai/review.json',
   'agent-plugin/skills/setup/SKILL.md', 'agent-plugin/skills/memory/SKILL.md', 'agent-plugin/skills/task/SKILL.md',
+  ...REFERENCES.map((rel) => `agent-plugin/skills/${rel}`),
   'assets/melxis-icon.svg', 'LICENSE', 'NOTICE',
 ];
 const CONTENTS = [
   'plugin.json', 'mcp.json', 'skills/setup/SKILL.md', 'skills/memory/SKILL.md',
   'skills/task/SKILL.md',
+  ...REFERENCES.map((rel) => `skills/${rel}`),
   'assets/melxis-icon.svg', 'LICENSE', 'NOTICE',
 ].sort();
 

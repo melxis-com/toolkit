@@ -139,7 +139,7 @@ On Claude Code and Codex CLI, the toolkit ships hooks that surface Melxis at the
 
 | Hook | When it fires | What it does |
 |------|--------------|--------------|
-| SessionStart | startup / resume / post-compaction | Prompts the agent to recover context: `hive_search` to resolve the project's hive set (own anchor + shared read-only), then `hive_context_get` to read that hive's guide, the mels it points at and its recent activity (the 10 most recently touched tasks) in one call; `task_get` when continuing tracked work. Injects the active **Write policy** block |
+| SessionStart | startup / resume / post-compaction | On a new session, points the agent at the **melxis-memory** skill (and **melxis-task** for tracked work), which finds the project's hive with `hive_search` and reads its guide and recent activity with `hive_context_get`. After a resume or a compaction, prompts the agent to read that hive's guide and task state again. States the active **Write policy** |
 | Stop | end of each assistant response | Silent non-blocking safety check; routine checkpoint recovery is handled on the next prompt or session boundary |
 | TaskCompleted | a task is marked completed | Prompts learning extraction, task granularity audit, and link proposals |
 | PreCompact | before context compaction | Captures session state before compaction |

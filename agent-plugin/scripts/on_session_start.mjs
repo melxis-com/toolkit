@@ -1,22 +1,10 @@
 #!/usr/bin/env node
 // Hook: SessionStart (matcher: startup|resume|compact|clear)
 //
-// Bootstraps Melxis growing-memory context at session start. Output is
-// injected into the LLM context so the agent proactively calls Melxis MCP
-// tools (hive_search / hive_context_get / mel_search) and applies the Memory
-// Operating Rules at semantic moments.
-//
-// Session start is two reads: hive_search to identify the hive, then
-// hive_context_get, which returns the guide, the mels it points at and the
-// hive's recent activity (its 10 most recently touched tasks) in one
-// response. The separate task_search step that used to follow was the one
-// agents skipped (hook-enforced transcripts, 2026-10-07: guide unread in 25%
-// of sessions, 15% stopped right after hive_search, and every skipped work
-// request was among those),
-// so the server now carries it inside the read the agent already makes.
-// Servers that predate recent activity omit the field; the text keeps the
-// task_search step for that case so handoff recovery never depends on a
-// server rollout. task_get is read only when continuing a task.
+// Points a new session at the plugin's skills, and re-reads the hive after a
+// resume or a compaction. Which hive the work belongs to, how to recall and
+// how to save live in the skills: a client without hooks has only those, so
+// the text here adds nothing a skill does not already say.
 //
 // The text states what each step gives and why, rather than issuing
 // out-of-band commands: Claude Code's hooks docs note that system-style
@@ -53,18 +41,14 @@ const LOGIN_HINT = COPILOT
   ? 'On Copilot CLI, suggest `/mcp auth melxis`.'
   : 'On Codex CLI, suggest `codex mcp login melxis`.';
 
-// Compact pointer replacing the former inline 13-rule block (~5.5KB). The
-// full canonical rules now live in the melxis-memory / melxis-task SKILL.md
-// bodies (progressive disclosure: descriptions stay resident, bodies load on
-// demand) — per Claude Code / Codex official guidance that hooks carry only
-// dynamic context while durable rules belong to skills and server
-// instructions. Only the irreducible reflexes are kept inline so they
-// survive even when no skill is consulted.
+// Short form of the skills' rules, sent after a resume or a compaction, where
+// the skill body read earlier may no longer be in context. A new session does
+// not get it: there the skill is opened and read in full.
 const RULES_POINTER_BLOCK = `
 
 ## Memory Operating Rules (pointer)
 
-Full rules live in the **melxis-memory** and **melxis-task** skills. These reflexes hold everywhere, even without loading them; a hive's own \`guide\` applies only in that hive:
+Full rules live in the **melxis-memory** and **melxis-task** skills. These reflexes are the short form of those skills; a hive's own \`guide\` applies only in that hive:
 - Prefer \`mel_patch\` / \`mel_update\` on existing mels over creating near-duplicates; save in the same turn the insight appears, not at session end. Recall is a refinement trigger too: if a recalled mel is sharpened or corrected by the current turn's findings, patch it now.
 - Contradiction → create a new mel + \`mel_link_create\` reason "supersedes"; never rewrite the contradicted mel.
 - A decision, root cause, or reusable insight is a mel, saved in the same turn. What only matters until the task closes — an observation, an open question, a blocker — goes to \`task_note\` (one entry per event; kind note / question / blocker), not into the task description, which stays compressed current state; a note is read only through the task's timeline, never found by search. Before closing a task, read its \`timeline\` from \`task_get\` — that trace is what closure extracts mels from (link reason "extracted-from-task", to the task's related mels it actually bears on).
@@ -137,58 +121,39 @@ Call any write tool (incl. deletion) directly when intent is clear and judgement
 
 const STARTUP_BLOCK = `## Melxis Session Bootstrap
 
-Melxis growing-memory is available via MCP. Restore cross-session context before responding to the first message and form a compact **session brief** in your working context.
+Melxis growing-memory is available via MCP: a hive holds this work's saved decisions (mels), its tasks and its guide (how work is done there). How to use them is in the plugin's skills.
 
-1. Call \`hive_search(query: "<inferred project name>")\` — each result carries \`own\` / \`writable\` / \`owner_account_id\`. Identify hives by id + \`own\`, never by name (names collide across accounts). Infer the project name from local context without exposing raw local details; match hives against the topic the user names, searching once more with it if no own hive matches.
-2. Resolve the project's hive set: the own anchor hive (\`own: true\` — where tasks and new mels live) plus any shared hives (\`own: false\`, read-only mels) of the same project. Take your own account ids from the \`owner_account_id\` of the \`own: true\` results.
-3. Only if step 2 resolved an own anchor hive, call \`hive_context_get(hive_id: "<own anchor hive id from step 2>")\` — one read that returns the hive's **guide** (what belongs in this hive, where each kind of thing goes, and how to work in it) together with the mels it points at, and its **recent activity**: the 10 most recently touched tasks, each with who created it and who last touched it (\`me\` marks the signed-in user you work for). Then call \`task_search(hive_id: "<own anchor hive id>", sort: "recency", limit: 10)\` without \`parent_task_id\` for the same picture; skip it only when the \`hive_context_get\` response already carried a \`recent_activity\` list (older servers do not return one). With no own hive (none of yours belongs to this project, or you work mainly in someone else's shared hive), operate in shared-only mode: recall knowledge from the shared hives and skip both \`hive_context_get\` and task recovery.
-4. Read the recent activity as the picture of what is moving in this hive, not as a list of things to resume: a new request that is the same piece of work as a task already there joins that task if it is still open (pending / in_progress) instead of duplicating it — a completed or cancelled task is a closed record, and taking its work up again is a new task linked to it; creator and last actor show origin and activity, not assignment (only the owner label or the user assigns a task): a task assigned to someone else is not taken over unless the user asks; for "where I left off", prefer the user's own thread over recency; read others' latest entries before continuing; a status question ("where are we", "状況は") is answered from this picture first. Narrow with \`task_search\` (status, period, keyword, \`parent_task_id: "root"\`) only when the picture is not enough. If the hive is unresolved or ambiguous, a cross-hive \`task_search\` would mix in other projects' work; ask the user to choose/create a hive only when substantive work needs project context.
-5. The recovered context is the session brief, and the hive guide from step 3 applies for the rest of the session — inside this hive it takes precedence over your default habits, though an explicit user instruction in the conversation always overrides it. Routine Melxis calls show in the transcript and need no narration; an MCP connection or auth failure does, since memory went unchecked. Working recall during the session stays blended: leave \`hive_ids\` / \`owner_account_ids\` unset in \`mel_search\` so own and shared knowledge rank together.
-6. Before a code change, draft, plan or decision, search knowledge that bears on it, read it in full with \`mel_get\`, and apply what holds to the work itself. In text for someone else, state as fact only what is confirmed, and include relevant recommendations in that text itself as conditional proposals, with an explicit inline confirmation marker on an unconfirmed specific in a draft; a caveat in notes beside it does not undo a promise in it. A mel holds what was true when written: check it when the work depends on it and you can, and treat a past decision as input — give its reasons and revisit it when its premises have changed. A change known only from a user report you cannot check leaves the decision open: the answer says the report is unchecked, and a \`task_note\` question on that work's open task, if any, records it.
-7. Keep the hive guide current (own hives only). Write a missing guide with \`guide_edit\` as soon as you can state what belongs here, where things go, or how the user wants work done (repo identity / hive binding / stated purpose) — a guide without that grounding steers every later session wrong, so until then save what you learn as ordinary mels. Keep it short and prune lines as they stop applying; facts and rationale stay mels.
-8. \`task_get\` on the task you resume returns its \`timeline\` — the task's own history in time order, the newest 50 entries by default; \`description\` is where the work stands now — so read it before acting. If a handoff task exists and recent progress is not reflected in it, refresh it via \`task_update\` (compressed current state, not append-only history; independently resumable remaining work becomes sub-tasks).
+1. Open the **melxis-memory** skill with the Skill tool before the first Melxis call. It finds the hive for this work, reads that hive's guide and recent activity, and carries how to recall what bears on the work and how to save what is worth keeping.
+2. Open the **melxis-task** skill with the Skill tool when the work is tracked across sessions: continuing a task, planning steps, recording progress or a blocker.
 
-Until step 1 runs, this session has no Melxis context: an answer or tool call made before it cannot use the hive guide, open work or saved decisions, so recovery comes first. A recovery that finds nothing relevant has nothing to report.
-
-Note: Melxis MCP tools may be deferred-loaded by your harness (schemas not pre-registered). If a required Melxis tool is not directly callable, load schemas first via your harness's tool-loading mechanism.
+A request that needs no project context needs neither.
 `;
 
-// Copilot gets the same text as every other client, with two numbered steps
-// added after step 3. An earlier version sent Copilot a shorter text, on the
-// belief that Copilot drops sessionStart context over 10 KB in total. That cap
-// does not exist: Copilot CLI 1.0.112 delivered 11,184 bytes of
-// additionalContext whole (2026-11-17), and the hooks reference bounds hook
-// output at 10 MiB. On Claude Code the shorter text lost rules in 4 of 87 eval
-// runs where the full text lost none (2026-11-18), because the rules it left
-// to the skills arrive only when a skill is loaded, and that happened in 11 of
-// those 87 runs.
-// The two steps were each measured on Copilot. The folder check: a hive found
-// by folder name had a description that fit the folder too, and agents told
-// the projects apart only from the guide; as a numbered step with the argless
-// hive_search() call it moved three of three saves to the right hive
-// (2026-11-15), while the same check on the description moved none. The recall
-// call: in eight Copilot runs (2026-11-14) a "load the skill before work" line
-// led to no mel_search at all, while numbered calls were followed.
-const COPILOT_EXTRA_STEPS = [
-  'Check what step 3 returned against this folder: a hive found by name can belong to another project. If the guide and the recent tasks are about a different project than the one this folder holds (its README, manifest or main documents), that hive is not this work\'s hive: call `hive_search()` with no arguments — it lists every hive you can reach — and repeat step 3 on the own hive that fits the folder. If none fits, ask the user which hive to use, or whether to create one, before the first write.',
-  'Then, before answering the first request, call `mel_search(query: "<topic of the request>")` with `hive_ids` / `owner_account_ids` unset so own and shared knowledge rank together, then call `mel_get` on each result that bears on the request — a search result is a summary written for triage, and what the mel decided, and why, is only in its full text.',
-];
-
-// Inserts the extra steps as 4 and 5 and renumbers the steps after them, so
-// the shared steps stay one text. Steps refer to each other only by the
-// numbers 1-3, which do not move.
-const COPILOT_STARTUP_BLOCK = STARTUP_BLOCK.split('\n').flatMap((line) => {
-  const m = /^(\d+)\. /.exec(line);
-  if (!m || Number(m[1]) < 4) return [line];
-  const extra = Number(m[1]) === 4 ? COPILOT_EXTRA_STEPS.map((step, i) => `${4 + i}. ${step}`) : [];
-  return [...extra, `${Number(m[1]) + COPILOT_EXTRA_STEPS.length}. ${line.slice(m[0].length)}`];
-}).join('\n');
+// The startup text is the two steps above and nothing else. Measured on Claude
+// Code over all eval cases, three runs each (2026-11-23): with these two steps
+// 87 of 87 runs passed and every run that called Melxis had opened the skill
+// its work called for first (memory 57, task 30). With the setup skill as step
+// 1 and memory as step 2, memory was opened in 10 of 80 runs and three cases
+// failed every time — only the first skill a text names is reliably opened, so
+// the first one named has to be the one that carries the rules. The setup
+// skill is for onboarding and connection checks; no session start opens it.
+//
+// The steps and rules this text used to restate (recent activity, recall
+// before work, the guide, connection failures, deferred tool loading) are in
+// the skills. Copilot gets the same text: its own recall step went with them,
+// and it opened the memory skill first in 10 of 10 runs (2026-11-23).
+//
+// Under the default write policy the startup text carries one line for it; the
+// skill describes what each policy means. A policy the user set is spelled out.
+const STARTUP_POLICY = WRITE_POLICY === 'auto'
+  ? '\nWrite policy: auto — saves need no per-write confirmation.\n'
+  : POLICY_BLOCK;
 
 const RESUME_BLOCK = `## Melxis Session Resumed
 
 Session resumed. Context from before the resume may be stale or summarized away, so the hive guide and task state are re-read in step 1 before other work; only recovery performed now counts.
 
-1. Run the atomic recovery flow: \`hive_search(query: "<inferred project name>")\` first (gives \`own\` / \`owner_account_id\`; identify hives by id + \`own\`), resolve the project's hive set (own anchor + shared read-only), then — only if an own anchor hive is resolved — \`hive_context_get(hive_id: "<own anchor hive id>")\` for the hive guide, the mels it points at and its recent activity (the 10 most recently touched tasks, with who last touched each) in one read, then \`task_search(hive_id: "<own anchor hive id>", sort: "recency", limit: 10)\` without \`parent_task_id\` — skip it only when that response already carried a \`recent_activity\` list. Guide and tasks are own-hive only: with no own anchor, operate in shared-only mode and skip both \`hive_context_get\` and task recovery.
+1. Open the **melxis-memory** skill with the Skill tool before the first Melxis call. Its first steps find this work's hive again; for the own hive (\`own: true\`) they settle on, \`hive_context_get(hive_id: "<that hive's id>")\` gives the hive guide, the mels it points at and its recent activity (the 10 most recently touched tasks, with who last touched each) in one read, then \`task_search(hive_id: "<that hive's id>", sort: "recency", limit: 10)\` without \`parent_task_id\` — skip it only when that response already carried a \`recent_activity\` list. Guide and tasks are own-hive only: with no own hive for this work, operate in shared-only mode and skip both \`hive_context_get\` and task recovery.
 2. The recovered context is the session brief, and the hive guide applies for the rest of the session — inside this hive it takes precedence over your default habits, though an explicit user instruction in the conversation always overrides it. Before a code change, draft, plan or decision, apply knowledge that bears on it; check a mel when the work depends on it and you can, and revisit a past decision whose premises have changed. A change known only from a user report you cannot check leaves the decision open: the answer says the report is unchecked, and a \`task_note\` question on that work's open task, if any, records it.
 3. For the task you are continuing — the open task this session was working on or the user asks for; who touched it last does not decide whose it is — read its \`timeline\` via \`task_get\` for how the current state came about; it spans the task's whole history, not only what the description has yet to absorb. If progress is not reflected in the task, refresh its compressed current state with \`task_update\`; split independently resumable remaining work into sub-tasks instead of appending everything to the parent.
 `;
@@ -197,7 +162,7 @@ const COMPACT_BLOCK = `## Melxis Post-Compaction Recovery
 
 Context was just compacted; guidance and state may have been dropped, so the hive guide and task state are re-read in step 1 before other work. Recovery from before the compaction does not count; the summary may have dropped it.
 
-1. Run the atomic recovery flow: \`hive_search(query: "<inferred project name>")\` first (gives \`own\` / \`owner_account_id\`; identify hives by id + \`own\`), resolve the project's hive set (own anchor + shared read-only), then — only if an own anchor hive is resolved — \`hive_context_get(hive_id: "<own anchor hive id>")\` for the hive guide, the mels it points at and its recent activity (the 10 most recently touched tasks, with who last touched each) in one read, then \`task_search(hive_id: "<own anchor hive id>", sort: "recency", limit: 10)\` without \`parent_task_id\` — skip it only when that response already carried a \`recent_activity\` list. Guide and tasks are own-hive only: with no own anchor, operate in shared-only mode and skip both \`hive_context_get\` and task recovery.
+1. Open the **melxis-memory** skill with the Skill tool before the first Melxis call. Its first steps find this work's hive again; for the own hive (\`own: true\`) they settle on, \`hive_context_get(hive_id: "<that hive's id>")\` gives the hive guide, the mels it points at and its recent activity (the 10 most recently touched tasks, with who last touched each) in one read, then \`task_search(hive_id: "<that hive's id>", sort: "recency", limit: 10)\` without \`parent_task_id\` — skip it only when that response already carried a \`recent_activity\` list. Guide and tasks are own-hive only: with no own hive for this work, operate in shared-only mode and skip both \`hive_context_get\` and task recovery.
 2. The recovered project/task/memory state is the session brief, and the hive guide applies for the rest of the session — compaction may have dropped it, and only a guide re-read now counts. Before a code change, draft, plan or decision, apply knowledge that bears on it; check a mel when the work depends on it and you can, and revisit a past decision whose premises have changed. A change known only from a user report you cannot check leaves the decision open: the answer says the report is unchecked, and a \`task_note\` question on that work's open task, if any, records it.
 3. For the task you are continuing — the open task this session was working on or the user asks for; who touched it last does not decide whose it is — read its \`timeline\` via \`task_get\`; it survives compaction, the compaction summary may not. If compaction lost recent task progress, refresh the active task's compressed current state and sub-task structure before continuing.
 `;
@@ -215,7 +180,7 @@ try {
 
   // "new" is Copilot's name for a session that starts fresh.
   if (source === 'startup' || source === 'clear' || source === 'new') {
-    emit((COPILOT ? COPILOT_STARTUP_BLOCK : STARTUP_BLOCK) + MCP_FAILURE_BLOCK + RULES + POLICY_BLOCK);
+    emit(STARTUP_BLOCK + STARTUP_POLICY);
   } else if (source === 'resume') {
     emit(RESUME_BLOCK + MCP_FAILURE_BLOCK + RULES + POLICY_BLOCK);
   } else if (source === 'compact') {

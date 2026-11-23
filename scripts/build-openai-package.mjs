@@ -7,8 +7,16 @@ import { validatePackageSchema } from './lib/validate-package-schema.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SKILLS = ['setup', 'memory', 'task'];
+// Reference files a SKILL.md links to. Listed one by one, like every other
+// packaged file: a file dropped into a references/ directory is not published
+// until it is named here.
+const REFERENCES = {
+  memory: ['guide.md', 'reading.md', 'session.md', 'writing.md'],
+  task: ['conventions.md', 'tools.md'],
+};
 const INCLUDED = [
   ...SKILLS.map((name) => `skills/${name}/SKILL.md`),
+  ...Object.entries(REFERENCES).flatMap(([name, files]) => files.map((file) => `skills/${name}/references/${file}`)),
   'assets/melxis-icon.svg', 'LICENSE', 'NOTICE',
 ];
 const INPUTS = ['.codex-plugin/plugin.json', '.mcp.json', 'openai/review.json', ...INCLUDED];
