@@ -14,15 +14,14 @@ const ROOT = new URL('../..', import.meta.url);
 const ROOT_DIR = fileURLToPath(ROOT);
 
 const CLIENT_SURFACE_FILES = [
-  'AGENTS.md',
   'README.md',
   'agent-plugin/scripts/on_session_start.mjs',
   'agent-plugin/scripts/on_stop.mjs',
   'agent-plugin/scripts/on_task_completed.mjs',
   'agent-plugin/scripts/on_user_prompt_submit.mjs',
   'agent-plugin/scripts/precompact-capture.mjs',
-  'agent-plugin/skills/memory/SKILL.md',
-  'agent-plugin/skills/task/SKILL.md',
+  'agent-plugin/skills/melxis-memory/SKILL.md',
+  'agent-plugin/skills/melxis-task/SKILL.md',
 ];
 
 // A skill is its SKILL.md plus the reference files beside it. The body holds
@@ -64,7 +63,7 @@ const sessionStartText = (source) => execFileSync(process.execPath, [join(ROOT_D
 });
 const SESSION_SOURCES = ['startup', 'resume', 'compact', 'clear'];
 
-const memorySkill = () => read('agent-plugin/skills/memory/SKILL.md');
+const memorySkill = () => read('agent-plugin/skills/melxis-memory/SKILL.md');
 
 // Control-surface wording that the guide replaced. General English ("a
 // narrower rule than", `Array.prototype.map`, "Map of Content") is untouched
@@ -216,7 +215,6 @@ test('melxis-memory keeps the guide provenance constraint verbatim-strength', ()
 
 test('melxis-memory keeps the guide wording guidance', () => {
   const text = memorySkill();
-  const agents = read('AGENTS.md');
 
   // Lines are worded positively (a boundary paired with the safe alternative),
   // ordered by weight, and pruned by a concrete test — the instruction-following
@@ -225,13 +223,10 @@ test('melxis-memory keeps the guide wording guidance', () => {
   assert.match(text, /Record the user's intent, not their phrasing/i);
   assert.match(text, /weightiest lines first/i);
   assert.match(text, /would an agent make a mistake here without it/i);
-  assert.match(agents, /Record intent, not phrasing/i);
-  assert.match(agents, /weightiest lines first/i);
 });
 
 test('melxis-memory keeps the guide curation gates from the first dogfood day', () => {
   const text = memorySkill();
-  const agents = read('AGENTS.md');
 
   // Three gates, each earned by a measured failure on 2026-07-29:
   // - section-filling: a guide grew sections that restated hive_search output,
@@ -243,18 +238,15 @@ test('melxis-memory keeps the guide curation gates from the first dogfood day', 
   assert.match(text, /Any one of these alone is a complete guide/i);
   assert.match(text, /restating the hive description or the general operating rules/i);
   assert.match(text, /stay true without a date/i);
-  assert.match(agents, /holds specifically in this hive and stays true without a date/i);
 });
 
 test('guide links carry the mel summary as the triage handle', () => {
   const text = memorySkill();
-  const agents = read('AGENTS.md');
 
   // The link's job is to let an agent decide which mels to read without
   // fetching bodies. That handle is the mel's own summary (refined by the
   // service), never a curator-written annotation that goes stale (c284405d).
   assert.match(text, /the mel's summary — enough to decide which ones to read/i);
-  assert.match(agents, /each with its summary, enough to decide which ones to read/i);
   assert.doesNotMatch(text, /why the guide points at it/i);
 });
 
@@ -341,44 +333,6 @@ test('every recovery path names the skills; the per-prompt reminder carries no r
   assert.doesNotMatch(skill, /<cwd basename>|<repo name>|raw filesystem paths/i);
 });
 
-// AGENTS.md carries a third, independent copy of the same recall flow — the one
-// Codex and other AGENTS.md-reading hosts get. It is not phrased like the hook
-// blocks (no "session brief" / "handoff" wording), so only the call sequence is
-// compared here. Without this, AGENTS.md is free to keep an older recall path
-// while both hooks have already moved on, and nothing fails.
-test('AGENTS.md describes the same recall call sequence as the hooks', () => {
-  const agents = read('AGENTS.md');
-
-  assert.match(agents, /hive_search/i);
-  assert.match(agents, /hive_context_get/i);
-  assert.match(agents, /sort="recency"|sort: "recency"/i);
-  assert.match(agents, /hive_search\(names=\[/);
-  assert.doesNotMatch(agents, /<inferred project name>/i);
-  // and has not reverted to the superseded path (fetching the map with mel_search)
-  assert.doesNotMatch(agents, /tags=\["project-orientation"\]|tags: \["project-orientation"\]/i);
-  assert.doesNotMatch(agents, /<cwd basename>|<repo name>|raw filesystem paths/i);
-
-  // Hooks are opt-in on Codex: they need `codex features enable plugin_hooks`
-  // plus a manual approval per hook, and changing a hook definition revokes
-  // that approval until it is granted again. So a user can be fully set up and
-  // still receive none of the hook text. Standing guidance therefore has to
-  // exist in AGENTS.md as well — moving it into a hook block alone silently
-  // drops it for everyone who has not opted in.
-  assert.match(agents, /guide_edit/);
-  assert.match(agents, /guide_patch/);
-
-  // What the guide is, in the terms the server states it in, plus the two
-  // constraints that make it safe to inject every session: it comes from the
-  // user, and it exists only in hives you own.
-  assert.match(agents, /what belongs in this hive/i);
-  assert.match(agents, /where each kind of thing goes/i);
-  assert.match(agents, /how to work in it/i);
-  assert.match(agents, /Only what the user tells you directly/i);
-  assert.match(agents, /guide exists only in hives you own/i);
-  // re-read every session, so it stays short
-  assert.match(agents, /keep it short|keep the guide short/i);
-});
-
 // README documents the same recall flow a fourth time, for readers who never
 // see a hook or a skill body. It was the one copy no test looked at, so it kept
 // describing the superseded orientation lookup after all three other surfaces
@@ -386,7 +340,7 @@ test('AGENTS.md describes the same recall call sequence as the hooks', () => {
 test('melxis-task cross-references the hive guide', () => {
   // The guide governs task work too; this line is the only bridge from the
   // task skill to the hive's control surface, so its loss must fail loudly.
-  const taskSkill = read('agent-plugin/skills/task/SKILL.md');
+  const taskSkill = read('agent-plugin/skills/melxis-task/SKILL.md');
   assert.match(taskSkill, /hive_context_get/);
   assert.match(taskSkill, /takes precedence over your default habits/);
 });
@@ -427,7 +381,7 @@ test('README describes the current recall flow', () => {
 // next to the claim, because an agent that reads the claim may never reach the
 // paragraph where the bound would otherwise live.
 
-// Prose surfaces share one wording: AGENTS.md and both SKILL bodies are read
+// Prose surfaces share one wording: both SKILL bodies are read
 // end to end, and a reader who meets the rule twice in two vocabularies has to
 // decide whether they are the same rule.
 const CEILING_PROSE =
@@ -440,9 +394,8 @@ const CEILING_SHORT = /an explicit user instruction in the conversation always o
 const CEILING_README = /what you say in the moment always comes first/i;
 
 const PRECEDENCE_CEILING = {
-  'AGENTS.md': CEILING_PROSE,
-  'agent-plugin/skills/memory/SKILL.md': CEILING_PROSE,
-  'agent-plugin/skills/task/SKILL.md': CEILING_PROSE,
+  'agent-plugin/skills/melxis-memory/SKILL.md': CEILING_PROSE,
+  'agent-plugin/skills/melxis-task/SKILL.md': CEILING_PROSE,
   'README.md': CEILING_README,
 };
 
@@ -482,7 +435,7 @@ test('every restatement of the precedence claim carries its own ceiling', () => 
   const ceiling = new RegExp(CEILING_PROSE.source, 'gi');
   const violations = [];
 
-  for (const file of ['AGENTS.md', 'agent-plugin/skills/memory/SKILL.md', 'agent-plugin/skills/task/SKILL.md']) {
+  for (const file of ['agent-plugin/skills/melxis-memory/SKILL.md', 'agent-plugin/skills/melxis-task/SKILL.md']) {
     const text = read(file);
     const claims = text.match(claim)?.length ?? 0;
     const ceilings = text.match(ceiling)?.length ?? 0;
@@ -538,8 +491,7 @@ const HIVE_CUE_SHORT = new RegExp(
 // Each prose surface keeps its own wording of the provenance half, so the
 // verbatim-strength pin is per file rather than one shared string.
 const GUIDE_PROVENANCE = {
-  'AGENTS.md': /Only what the user tells you directly/,
-  'agent-plugin/skills/memory/SKILL.md': /only from what the user tells you directly/i,
+  'agent-plugin/skills/melxis-memory/SKILL.md': /only from what the user tells you directly/i,
 };
 
 test('the prose surfaces state the composed grounding rule, not the absolute one', () => {
@@ -644,14 +596,6 @@ test('melxis-memory lists the pin request and the second telling as triggers', (
   assert.doesNotMatch(triggers, CONFIRMATION_IMPLICATION);
 });
 
-test('AGENTS.md lists the pin request and the second telling as triggers', () => {
-  const agents = read('AGENTS.md');
-
-  assert.match(agents, /always start from/i);
-  assert.match(agents, SECOND_TELLING);
-  assert.doesNotMatch(agents, CONFIRMATION_IMPLICATION);
-});
-
 // --- resolving where a save goes ------------------------------------------
 //
 // Every recall path resolves an own anchor hive, and every write lands in one.
@@ -665,8 +609,8 @@ test('AGENTS.md lists the pin request and the second telling as triggers', () =>
 // at all: it goes to the Default hive, silently.
 //
 // The wording is pinned per surface, the same way the precedence ceiling is:
-// the same rule is stated in the hook blocks, in AGENTS.md and in the skill,
-// and three paraphrases of one rule read as three rules. Prose surfaces get
+// the same rule is stated in the hook blocks and in the skill, and two
+// paraphrases of one rule read as two rules. Prose surfaces get
 // the long form; the flow line and the hook blocks get the short one.
 
 const HIVE_CUE_PROSE = `If a clear project is at hand but no own hive fits it — or hive_search returns no own hive at all — propose creating one at the first save-worthy mel or task with hive_create: suggest a name (the project's own name, such as the repo's) and a one-line description, and get the user's confirmation — hive creation asks even under auto write policy, because the hive's name and purpose are the user's to state. Then write its first guide with guide_edit from the purpose the user just stated. A stray note that belongs to no project goes to the Default hive instead — the fallback inbox every account starts with (if you need to find it, an argless hive_search lists every hive you can reach and \`own\` tells yours apart); it is a holding place, not a project's home.`;
@@ -676,13 +620,12 @@ const verbatim = (text) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
 // Per-file dict rather than one shared pattern: each surface carries the form
 // that fits how it is read, and a file that quietly switches to the other one
 // (or to a paraphrase) has to fail here. The short form is HIVE_CUE_SHORT_TEXT,
-// declared with the hook-block pin above — one string, so the AGENTS.md flow
-// line and the two hook blocks cannot drift apart. The hook files themselves
+// declared with the hook-block pin above — one string, so the two hook blocks
+// cannot drift apart. The hook files themselves
 // are pinned in on_user_prompt_submit.test.mjs, next to the rest of the
 // hook-block assertions.
 const HIVE_COLD_START = {
-  'agent-plugin/skills/memory/SKILL.md': verbatim(HIVE_CUE_PROSE),
-  'AGENTS.md': verbatim(HIVE_CUE_SHORT_TEXT),
+  'agent-plugin/skills/melxis-memory/SKILL.md': verbatim(HIVE_CUE_PROSE),
 };
 
 test('the prose surfaces carry the cold-start hive cue verbatim', () => {
@@ -760,7 +703,7 @@ test('the memory skill opens Create a hive with when it fires', () => {
   const end = text.indexOf('\n### ', start + 1);
   const section = text.slice(start, end === -1 ? undefined : end);
 
-  const cue = section.search(HIVE_COLD_START['agent-plugin/skills/memory/SKILL.md']);
+  const cue = section.search(HIVE_COLD_START['agent-plugin/skills/melxis-memory/SKILL.md']);
   assert.ok(cue !== -1, 'the "Create a hive" section must carry the cold-start cue');
   assert.ok(
     cue < section.indexOf('```'),
@@ -795,7 +738,7 @@ test('the session-start flow points from shared-only mode to hive creation', () 
 // parent kept its old plan, and the next session resumed from a description
 // that no longer described the work.
 test('melxis-task sends plan-changing sub-task decisions back to the parent', () => {
-  const taskSkill = read('agent-plugin/skills/task/SKILL.md');
+  const taskSkill = read('agent-plugin/skills/melxis-task/SKILL.md');
 
   assert.match(taskSkill, /changes the parent's plan/i);
   assert.match(taskSkill, /same turn/i);
@@ -812,14 +755,12 @@ test('melxis-task sends plan-changing sub-task decisions back to the parent', ()
 // extracting from the conversation alone while the trace it should read sits
 // unread on the task.
 test('task surfaces route mid-task events to task_note and read the timeline at closure', () => {
-  const taskSkill = read('agent-plugin/skills/task/SKILL.md');
-  const memorySkill = read('agent-plugin/skills/memory/SKILL.md');
-  const agents = read('AGENTS.md');
+  const taskSkill = read('agent-plugin/skills/melxis-task/SKILL.md');
+  const memorySkill = read('agent-plugin/skills/melxis-memory/SKILL.md');
 
   for (const [file, text] of [
-    ['agent-plugin/skills/task/SKILL.md', taskSkill],
-    ['agent-plugin/skills/memory/SKILL.md', memorySkill],
-    ['AGENTS.md', agents],
+    ['agent-plugin/skills/melxis-task/SKILL.md', taskSkill],
+    ['agent-plugin/skills/melxis-memory/SKILL.md', memorySkill],
   ]) {
     assert.match(text, /`task_note`/, `${file}: never names task_note`);
     assert.match(text, /`timeline`/, `${file}: never names the timeline`);
@@ -836,7 +777,6 @@ test('task surfaces route mid-task events to task_note and read the timeline at 
   // describe closure say so.
   assert.match(taskSkill, /read the task's `timeline` via `task_get` first/i);
   assert.match(memorySkill, /Read the task's `timeline` via `task_get` first/i);
-  assert.match(agents, /read the task's `timeline` via `task_get` first/i);
 
   // The description rule survives — the timeline is where the trace goes so
   // that the description can stay compressed, not a licence to log in both.
@@ -853,7 +793,7 @@ test('hook blocks carry the task_note reflex and the timeline read', () => {
 
   // The reflex and the timeline read on resume live in the skills, which every
   // recovery path names; the session-start text no longer repeats them.
-  const taskSkill = read('agent-plugin/skills/task/SKILL.md');
+  const taskSkill = read('agent-plugin/skills/melxis-task/SKILL.md');
   assert.match(taskSkill, /note \/ question \/ blocker/);
   assert.match(taskSkill, /Read the timeline before acting/);
   assert.match(taskSkill, /the timeline survives compaction/);
@@ -867,7 +807,7 @@ test('hook blocks carry the task_note reflex and the timeline read', () => {
   // The mel that closure extracts links to the task's related mels — a task is
   // not a link endpoint, and a surface that says "link it to the task" hands
   // the agent a call that cannot succeed.
-  for (const file of ['agent-plugin/skills/task/SKILL.md', 'agent-plugin/skills/memory/SKILL.md', 'AGENTS.md']) {
+  for (const file of ['agent-plugin/skills/melxis-task/SKILL.md', 'agent-plugin/skills/melxis-memory/SKILL.md']) {
     const text = read(file);
     assert.doesNotMatch(text, /[Ll]ink (?:task-derived memory |it )?(?:back )?to the (?:source )?task with/, `${file}: links a mel to a task`);
     assert.match(text, /related mels[^.\n]*extracted-from-task|extracted-from-task[^.\n]*related mels/, `${file}: extracted-from-task has no mel target`);
@@ -878,7 +818,7 @@ test('hook blocks carry the task_note reflex and the timeline read', () => {
 // doing last week" is answered by that filter, not by scanning descriptions —
 // the skill has to name it or the agent falls back to the scan.
 test('melxis-task names the period filters of task_search', () => {
-  const taskSkill = read('agent-plugin/skills/task/SKILL.md');
+  const taskSkill = read('agent-plugin/skills/melxis-task/SKILL.md');
 
   assert.match(taskSkill, /`created_after` \/ `created_before`/);
   assert.match(taskSkill, /`updated_after` \/ `updated_before`/);
@@ -887,13 +827,12 @@ test('melxis-task names the period filters of task_search', () => {
 
 // --- skills do not point at AGENTS.md -------------------------------------
 //
-// AGENTS.md is a template: Codex reads it only when a user copies it to where
-// project instructions are loaded, and Claude Code never reads it at all. A
-// skill that says "see AGENTS.md §…" sends every plugin install to a section
-// the agent cannot open. Whatever a skill needs from that file, it states
-// itself.
+// The toolkit shipped an AGENTS.md template until 0.10.2. No client read it
+// from an installed plugin, and it is gone: a skill that says "see AGENTS.md
+// §…" sends every plugin install to a file that is not there. Whatever a skill
+// needs, it states itself.
 test('skills state their rules inline instead of pointing at AGENTS.md sections', () => {
-  for (const file of ['agent-plugin/skills/memory/SKILL.md', 'agent-plugin/skills/task/SKILL.md']) {
+  for (const file of ['agent-plugin/skills/melxis-memory/SKILL.md', 'agent-plugin/skills/melxis-task/SKILL.md']) {
     const text = read(file);
     assert.doesNotMatch(text, /AGENTS\.md/, `${file}: still points at AGENTS.md`);
     // the rule the pointer used to stand in for is now stated in place
@@ -951,7 +890,7 @@ function frontmatter(file) {
   return { description: field('description'), whenToUse: field('when_to_use') };
 }
 
-const SKILLS = ['agent-plugin/skills/setup/SKILL.md', 'agent-plugin/skills/memory/SKILL.md', 'agent-plugin/skills/task/SKILL.md'];
+const SKILLS = ['agent-plugin/skills/melxis-setup/SKILL.md', 'agent-plugin/skills/melxis-memory/SKILL.md', 'agent-plugin/skills/melxis-task/SKILL.md'];
 
 // A plain (unquoted) YAML scalar cannot contain ": " — the parser reads it as
 // a nested mapping and rejects the whole frontmatter (js-yaml, Psych and
@@ -999,14 +938,14 @@ test('the Claude Code listing line (description - when_to_use) fits the default 
 // The triggers a host must see live in the description; when_to_use may
 // repeat or extend them but never carries one alone.
 test('skill triggers live in the description, not only in when_to_use', () => {
-  const { description: task } = frontmatter('agent-plugin/skills/task/SKILL.md');
+  const { description: task } = frontmatter('agent-plugin/skills/melxis-task/SKILL.md');
   assert.match(task, /task_note/);
   assert.match(task, /timeline/);
   assert.match(task, /period filters|created_after|updated_after/);
   assert.match(task, /残っているタスク/);
   assert.match(task, /手順を作る/);
 
-  const { description: memory } = frontmatter('agent-plugin/skills/memory/SKILL.md');
+  const { description: memory } = frontmatter('agent-plugin/skills/melxis-memory/SKILL.md');
   assert.match(memory, /why did we choose/);
   assert.match(memory, /前回/);
   assert.match(memory, /how work should be done in a hive/);
@@ -1085,8 +1024,8 @@ test('extracted-from-task carries a link-quality filter on every face', () => {
 // bodies measured about 4.4 bytes per o200k token (memory 4,115 tokens, task
 // 4,607), so 22,000 bytes is just under 5,000 tokens.
 const SPLIT_SKILLS = {
-  'agent-plugin/skills/memory': ['guide.md', 'reading.md', 'session.md', 'writing.md'],
-  'agent-plugin/skills/task': ['conventions.md', 'tools.md'],
+  'agent-plugin/skills/melxis-memory': ['drafting.md', 'guide.md', 'reading.md', 'session.md', 'writing.md'],
+  'agent-plugin/skills/melxis-task': ['conventions.md', 'tools.md'],
 };
 const BODY_MAX_BYTES = 22_000;
 const BODY_MAX_LINES = 500;
@@ -1131,7 +1070,7 @@ test('reference files link to no other file', () => {
 // What every run needs is in the body, and early in it. These are the rules the
 // session-start hook carried as a digest until 0.10.1, where they were followed.
 test('the memory skill body carries the rules every save needs, in its first half', () => {
-  const body = skillBody('agent-plugin/skills/memory');
+  const body = skillBody('agent-plugin/skills/melxis-memory');
   const half = body.slice(0, Math.floor(body.length / 2));
   for (const [what, pattern] of [
     ['prefer patch over a near-duplicate', /Prefer `mel_patch` \/ `mel_update` on an existing mel/],

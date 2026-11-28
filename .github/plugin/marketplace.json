@@ -13,7 +13,7 @@
       "name": "melxis",
       "source": "./agent-plugin",
       "description": "Memory and tasks that feed each other — Mels capture decisions, Tasks track work, and completed Tasks return insights to Mels so the next agent picks up the thread",
-      "version": "0.10.2"
+      "version": "0.10.3"
     }
   ]
 }

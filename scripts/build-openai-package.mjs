@@ -11,12 +11,12 @@ const SKILLS = ['setup', 'memory', 'task'];
 // packaged file: a file dropped into a references/ directory is not published
 // until it is named here.
 const REFERENCES = {
-  memory: ['guide.md', 'reading.md', 'session.md', 'writing.md'],
+  memory: ['drafting.md', 'guide.md', 'reading.md', 'session.md', 'writing.md'],
   task: ['conventions.md', 'tools.md'],
 };
 const INCLUDED = [
-  ...SKILLS.map((name) => `skills/${name}/SKILL.md`),
-  ...Object.entries(REFERENCES).flatMap(([name, files]) => files.map((file) => `skills/${name}/references/${file}`)),
+  ...SKILLS.map((name) => `skills/melxis-${name}/SKILL.md`),
+  ...Object.entries(REFERENCES).flatMap(([name, files]) => files.map((file) => `skills/melxis-${name}/references/${file}`)),
   'assets/melxis-icon.svg', 'LICENSE', 'NOTICE',
 ];
 const INPUTS = ['.codex-plugin/plugin.json', '.mcp.json', 'openai/review.json', ...INCLUDED];
@@ -169,7 +169,7 @@ function portableInputs(inputs) {
   for (const key of IDENTITY) if (source[key] !== undefined) manifest[key] = source[key];
   manifest.extensions = { 'com.openai': {
     interface: source.interface,
-    onboardingSkill: './skills/setup/SKILL.md',
+    onboardingSkill: './skills/melxis-setup/SKILL.md',
     review,
   } };
   validatePackageSchema(manifest, PLUGIN_SCHEMA, 'portable plugin.json');
@@ -201,10 +201,10 @@ function validateFiles(files) {
   validatePackageSchema(parse(files.get('mcp.json'), 'portable mcp.json'), MCP_SCHEMA, 'portable mcp.json');
   const extension = parse(files.get('plugin.json'), 'portable plugin.json').extensions['com.openai'];
   keys(extension, ['interface', 'review', 'onboardingSkill'], 'OpenAI extension');
-  if (extension.onboardingSkill !== './skills/setup/SKILL.md' || !files.has(extension.onboardingSkill.slice(2))) throw new Error('missing packaged onboarding skill');
+  if (extension.onboardingSkill !== './skills/melxis-setup/SKILL.md' || !files.has(extension.onboardingSkill.slice(2))) throw new Error('missing packaged onboarding skill');
   validateInterface(extension.interface);
   validateReview(extension.review);
-  for (const name of SKILLS) validateSkill(files.get(`skills/${name}/SKILL.md`), name);
+  for (const name of SKILLS) validateSkill(files.get(`skills/melxis-${name}/SKILL.md`), name);
   validateIcon(files.get('assets/melxis-icon.svg'));
   validateReferences(files);
 }

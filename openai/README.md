@@ -28,28 +28,29 @@ The source must contain the approved inputs. The output may be outside it; outpu
 
 ## Archive contents
 
-The explicit file allowlist produces fourteen files at the ZIP root, without a wrapping directory:
+The explicit file allowlist produces fifteen files at the ZIP root, without a wrapping directory:
 
 ```text
 plugin.json
 mcp.json
-skills/setup/SKILL.md
-skills/memory/SKILL.md
-skills/memory/references/guide.md
-skills/memory/references/reading.md
-skills/memory/references/session.md
-skills/memory/references/writing.md
-skills/task/SKILL.md
-skills/task/references/conventions.md
-skills/task/references/tools.md
+skills/melxis-setup/SKILL.md
+skills/melxis-memory/SKILL.md
+skills/melxis-memory/references/drafting.md
+skills/melxis-memory/references/guide.md
+skills/melxis-memory/references/reading.md
+skills/melxis-memory/references/session.md
+skills/melxis-memory/references/writing.md
+skills/melxis-task/SKILL.md
+skills/melxis-task/references/conventions.md
+skills/melxis-task/references/tools.md
 assets/melxis-icon.svg
 LICENSE
 NOTICE
 ```
 
-The skills are read from `agent-plugin/skills/` in the repository and packaged at `skills/`. Root `plugin.json` is derived from `.codex-plugin/plugin.json` and `openai/review.json`. It declares the portable Agent Plugins schema. Listing fields are in `extensions.com.openai.interface`; review cases are an inline object in `extensions.com.openai.review`; onboarding points to `./skills/setup/SKILL.md`. Root `mcp.json` declares its own portable schema and the existing hosted endpoint using `streamable-http`. The ordinary `.mcp.json` retains its existing `http` transport.
+The skills are read from `agent-plugin/skills/` in the repository and packaged at `skills/`. Root `plugin.json` is derived from `.codex-plugin/plugin.json` and `openai/review.json`. It declares the portable Agent Plugins schema. Listing fields are in `extensions.com.openai.interface`; review cases are an inline object in `extensions.com.openai.review`; onboarding points to `./skills/melxis-setup/SKILL.md`. Root `mcp.json` declares its own portable schema and the existing hosted endpoint using `streamable-http`. The ordinary `.mcp.json` retains its existing `http` transport.
 
-The archive contains exactly three discoverable skills, each self-contained: a skill's reference files sit in its own `references/` directory and are linked from its `SKILL.md`. Markdown references must resolve to allowlisted files inside the archive. Local hooks, scripts, `AGENTS.md`, marketplace manifests, `apps`, `.app.json`, build/test schema fixtures and unlisted files are excluded. The package carries the version in `.codex-plugin/plugin.json`, the same as the Claude and Codex plugins.
+The archive contains exactly three discoverable skills, each self-contained: a skill's reference files sit in its own `references/` directory and are linked from its `SKILL.md`. Markdown references must resolve to allowlisted files inside the archive. Local hooks, scripts, marketplace manifests, `apps`, `.app.json`, build/test schema fixtures and unlisted files are excluded. The package carries the version in `.codex-plugin/plugin.json`, the same as the Claude and Codex plugins.
 
 The builder validates the actual archived manifest and MCP configuration against the [vendored official 1.0.0 schema snapshots](../scripts/lib/fixtures/agent-plugins-SOURCE.md) using a bounded dependency-free validator. OpenAI listing and review constraints are checked separately because the portable schema deliberately leaves extension contents to the client. The checks also reject missing inputs, unsupported fields, malformed skill headers, unresolved or escaping Markdown references, input symlinks, unsafe icon paths, private reviewer fields, credential-bearing URLs and recognizable secret markers. An allowlist and marker checks do not establish that arbitrary prose contains no confidential information; review the public inputs before submission.
 

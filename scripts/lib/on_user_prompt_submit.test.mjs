@@ -616,7 +616,7 @@ test('shouldInjectCheckpointRecovery: budget counts only nags after the latest b
 // mels. Both now name the melxis-memory skill and carry no steps, so the shape
 // of the calls is pinned where the one copy lives.
 const HERE = new URL('.', import.meta.url).pathname;
-const MEMORY_SKILL = readFileSync(join(HERE, '..', '..', 'agent-plugin', 'skills', 'memory', 'SKILL.md'), 'utf8');
+const MEMORY_SKILL = readFileSync(join(HERE, '..', '..', 'agent-plugin', 'skills', 'melxis-memory', 'SKILL.md'), 'utf8');
 const SESSION_START = join(HERE, '..', '..', 'agent-plugin', 'scripts', 'on_session_start.mjs');
 const sessionStartOut = (source) => spawnSync(process.execPath, [SESSION_START], { input: JSON.stringify({ source }), encoding: 'utf8' }).stdout;
 const bootstrapReminder = () => {

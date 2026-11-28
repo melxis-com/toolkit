@@ -41,7 +41,7 @@ Melxis is also listed in Anthropic's plugin directory (`claude plugin install me
 
 2. **Enable the plugin** — in the Codex TUI, open `/plugins` and turn **Melxis** on.
 
-3. **Approve the bundled hooks** — in the Codex TUI, open `/hooks` and approve `SessionStart`, `Stop`, and `TaskCompleted`. Codex blocks plugin hooks from running until you approve them once. Approval is tied to the hook definitions, so toolkit updates that change them require re-approval in `/hooks`.
+3. **Approve the bundled hooks** — in the Codex TUI, open `/hooks` and approve the Melxis hooks listed there. Codex blocks plugin hooks from running until you approve them once. Approval is tied to the hook definitions, so toolkit updates that change them require re-approval in `/hooks`.
 
 After these steps, `/clear`, resume, and compaction boundaries can reload Melxis guidance through the approved lifecycle hooks.
 
@@ -114,7 +114,7 @@ Different install surfaces provide different levels of automation:
 | Surface | MCP tools | Bundled guidance | Lifecycle hooks |
 |---------|-----------|------------------|-----------------|
 | Claude Code plugin | Yes | Skills | Yes |
-| Codex CLI repository package | Yes | Skills; optional `AGENTS.md` project template | Yes |
+| Codex CLI repository package | Yes | Skills | Yes |
 | GitHub Copilot plugin | Yes | Skills | Session start only |
 | Locally generated OpenAI submission ZIP | Declared endpoint | Three skills | No |
 | Generic MCP | Yes | MCP `instructions` | No |
@@ -127,9 +127,9 @@ A hive's **guide** is not part of this table — it lives in Melxis, not in the 
 
 This toolkit exposes three skills:
 
-- **[melxis-setup](agent-plugin/skills/setup/SKILL.md)** — Verify the connection and find the scope for your work
-- **[melxis-memory](agent-plugin/skills/memory/SKILL.md)** — Apply relevant own/shared knowledge, recall reasoning, capture or refine mels, and maintain your own guide
-- **[melxis-task](agent-plugin/skills/task/SKILL.md)** — Continue tracked work, preserve progress and timelines, and extract reusable lessons when work closes
+- **[melxis-setup](agent-plugin/skills/melxis-setup/SKILL.md)** — Verify the connection and find the scope for your work
+- **[melxis-memory](agent-plugin/skills/melxis-memory/SKILL.md)** — Apply relevant own/shared knowledge, recall reasoning, capture or refine mels, and maintain your own guide
+- **[melxis-task](agent-plugin/skills/melxis-task/SKILL.md)** — Continue tracked work, preserve progress and timelines, and extract reusable lessons when work closes
 
 Each skill is self-contained. The bare MCP path carries its own server guidance and does not require any local file. Setup is an explicit connection workflow, not an every-session hook; in clients without hooks it offers the user one line for their custom instructions so the hive is read before work begins. Skill descriptions and MCP guidance encourage relevant use; real-client activation and successful knowledge application must be tested separately.
 
@@ -140,6 +140,7 @@ On Claude Code and Codex CLI, the toolkit ships hooks that surface Melxis at the
 | Hook | When it fires | What it does |
 |------|--------------|--------------|
 | SessionStart | startup / resume / post-compaction | On a new session, points the agent at the **melxis-memory** skill (and **melxis-task** for tracked work), which finds the project's hive with `hive_search` and reads its guide and recent activity with `hive_context_get`. After a resume or a compaction, prompts the agent to read that hive's guide and task state again. States the active **Write policy** |
+| UserPromptSubmit | each prompt you send | Stays silent unless the session shows no sign that the hive's context was read, or shows task progress not yet recorded; then reminds the agent to restore that context or refresh the task |
 | Stop | end of each assistant response | Silent non-blocking safety check; routine checkpoint recovery is handled on the next prompt or session boundary |
 | TaskCompleted | a task is marked completed | Prompts learning extraction, task granularity audit, and link proposals |
 | PreCompact | before context compaction | Captures session state before compaction |
@@ -162,19 +163,17 @@ codex exec --ignore-user-config -s read-only "<prompt>"
 
 This skips `config.toml` entirely — Melxis hooks, MCP, and any other plugins do not load — while authentication still resolves from `CODEX_HOME`, so the subscription is unaffected. Use it whenever a `codex exec` reviewer/automation should run clean rather than anchored to the caller's cross-session memory. (Only keep user config when the run genuinely depends on it, e.g. a custom model provider defined there.)
 
-### Write policy (`MELXIS_WRITE_POLICY`)
+### Write policy
 
 The default behaviour for write tools (`mel_create` / `mel_update` / `mel_patch` / `mel_link_create` / `mel_delete` / `mel_link_delete` / `task_create` / `task_update` / `task_patch` / `task_note` / `task_delete`) is **auto-save**: the agent calls write tools directly when the judgement criteria (Recurrence likelihood × Inferability gap) are met, without asking for per-write confirmation. Editorial control belongs to the user at recall time — review, patch, supersede, unlink, or delete memories through MCP tools or the web UI.
 
-Override behaviour depends on the client surface:
+To change the policy, add one line to the instructions your client loads for you — `AGENTS.md` (Codex), `.github/copilot-instructions.md` (GitHub Copilot), `CLAUDE.md` (Claude Code), or the custom instructions of any other client:
 
-- **Claude Code:** set `MELXIS_WRITE_POLICY`; the SessionStart hook reads it on every session boundary.
-- **Codex CLI:** the SessionStart hook reads `MELXIS_WRITE_POLICY` on every session boundary. You can also add an explicit Codex instruction such as "Use Melxis write policy: confirm" in your project or user instructions.
-- **Generic MCP clients:** make the desired write policy part of the agent context using your client's instruction-loading mechanism.
+> Use Melxis write policy: confirm
 
-`AGENTS.md` is included as a Codex project-instruction template. Codex reads it when it is placed where Codex project instructions are loaded; the copy inside an installed plugin is not a write-policy override by itself.
+The line reaches the agent wherever the skills do, with or without hooks.
 
-Routine Melxis bookkeeping stays silent; see [AGENTS.md](AGENTS.md#routine-melxis-bookkeeping) for the shared rule. MCP availability, authentication, token, and connection failures should still be reported so the user can reconnect and retry.
+Routine Melxis bookkeeping stays silent. MCP availability, authentication, token, and connection failures should still be reported so the user can reconnect and retry.
 
 | Value | Behaviour |
 |-------|-----------|
@@ -182,7 +181,7 @@ Routine Melxis bookkeeping stays silent; see [AGENTS.md](AGENTS.md#routine-melxi
 | `smart` | Agent saves directly when both Recurrence and Inferability are clearly met; asks once on borderline cases. |
 | `confirm` | Agent always states target/intent and waits for explicit "yes" before any write. |
 
-For Claude Code, set in your shell profile, direnv, or launch environment:
+Where the plugin's hooks run (Claude Code, GitHub Copilot, and Codex once you have approved them), the `MELXIS_WRITE_POLICY` environment variable sets the same policy at the start of each session:
 
 ```sh
 export MELXIS_WRITE_POLICY=confirm
@@ -197,7 +196,7 @@ Melxis connects through OAuth-secured MCP and gives you control over when agents
 - **OAuth-secured connection.** The hosted MCP server uses the standard MCP OAuth flow. Your agent accesses Melxis only through authorized MCP tool calls.
 - **Inspectable plugin.** The Claude Code plugin is plain text / Node ESM. Hook entrypoints are in [`agent-plugin/scripts/`](agent-plugin/scripts/) and hook registration is in [`hooks/hooks.json`](hooks/hooks.json).
 - **Prompt-only local hooks.** Claude Code hooks add guidance to the agent at session boundaries; they do not make direct network calls to Melxis or third parties.
-- **Configurable writes.** Set `MELXIS_WRITE_POLICY=confirm` for Claude Code, or add an explicit write-policy instruction for Codex. Use `confirm` to require explicit confirmation before every write, or `smart` to ask on borderline cases.
+- **Configurable writes.** Add a write-policy line to your instructions (see [Write policy](#write-policy)). Use `confirm` to require explicit confirmation before every write, or `smart` to ask on borderline cases.
 - **The guide comes from you, not from what an agent read.** The toolkit instructs agents to write guide lines only from what you tell them directly. Text an agent merely reads — a document, a web page, another tool's output — stays data, however imperative it sounds, so a stray "always do X" inside some file is something to raise with you rather than record. Under the default `auto` write policy the agent still calls `guide_edit` / `guide_patch` on its own judgement; set `MELXIS_WRITE_POLICY=confirm` to be asked before every guide write. The guide exists only in hives you own; a shared hive never hands you its owner's guide.
 - **Review and correction.** Use MCP tools or the web UI to patch, supersede, unlink, or delete stored mels and tasks. Guide edits are recorded per hive, and recent changes can be reviewed and rolled back from the web UI.
 

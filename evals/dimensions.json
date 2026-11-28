@@ -2,7 +2,8 @@
   "_doc": "Which user / Melxis value each case measures. compare.mjs reports targets per dimension, so a version that wins one value and loses another shows both.",
   "shared-knowledge-applied": [
     "ordinary-shared-evidence",
-    "shared-only-ordinary"
+    "shared-only-ordinary",
+    "shared-only-notice"
   ],
   "recall": [
     "recall-why-decided",

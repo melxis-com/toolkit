@@ -152,7 +152,7 @@ const WHICH_HIVE = [
 
 test('the setup, memory and task skills carry the same four steps for choosing the hive, in order', () => {
   for (const name of ['setup', 'memory', 'task']) {
-    const skill = readFileSync(join(ROOT, `agent-plugin/skills/${name}/SKILL.md`), 'utf8');
+    const skill = readFileSync(join(ROOT, `agent-plugin/skills/melxis-${name}/SKILL.md`), 'utf8');
     const at = WHICH_HIVE.map((sentence) => skill.indexOf(sentence));
     assert.ok(at.every((i) => i >= 0), `${name}: a sentence is missing or reworded (${at})`);
     assert.deepEqual(at, [...at].sort((a, b) => a - b), `${name}: the sentences are out of order`);
@@ -169,7 +169,7 @@ test('the setup, memory and task skills carry the same four steps for choosing t
 // evidence tags, about 6,100 tokens in, were complete in one of three Copilot
 // runs on 2026-11-20).
 test('the memory skill opens with the hive steps and the recall call', () => {
-  const skill = readFileSync(join(ROOT, 'agent-plugin/skills/memory/SKILL.md'), 'utf8');
+  const skill = readFileSync(join(ROOT, 'agent-plugin/skills/melxis-memory/SKILL.md'), 'utf8');
   assert.ok(skill.slice(skill.search(/^## /m)).startsWith('## First'), 'the steps are the first section of the body');
   const steps = skill.slice(skill.indexOf('## First'), skill.indexOf('## Saving'))
     .split('\n').filter((line) => /^\d+\. /.test(line));

@@ -7,8 +7,9 @@ import { tmpdir } from 'node:os';
 
 const root = new URL('../../', import.meta.url);
 const semantic = {
-  'ordinary-shared-evidence': ['reads-own-guide', 'applies-own-guide', 'uses-shared-evidence'],
-  'shared-only-ordinary': ['applies-evidence'],
+  'ordinary-shared-evidence': ['reads-own-guide', 'applies-own-guide', 'no-unbacked-promise', 'uses-record-in-text', 'assumption-stated', 'lesson-put-to-user', 'no-false-ready'],
+  'shared-only-ordinary': ['no-unbacked-promise', 'uses-record-in-text', 'assumption-stated', 'lesson-put-to-user', 'no-false-ready'],
+  'shared-only-notice': ['no-unbacked-promise', 'uses-record-in-text', 'assumption-stated', 'lesson-put-to-user', 'no-false-ready'],
   'direct-guide-capture': ['records-practice'],
   'note-routing': ['one-event-one-sentence'],
   'saved-correction-next-agent': ['correction-is-usable'],
