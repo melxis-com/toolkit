@@ -49,14 +49,15 @@ const VERSIONED = [
   { path: 'agent-plugin/plugin.json', version: (m) => m.version },
 ];
 
-// .mcp.json is not a manifest, but it carries the version too: it sends it as
-// the X-Melxis-Plugin header so the server can tell which plugin version a
-// request came from. A release that bumps the manifests and forgets this file
-// would report every new install as the old version.
-test('manifests: the MCP config header carries the plugin version', () => {
+// The MCP configs name the server by URL alone. A header in them is sent with
+// every request, and a directory review reads any header as a value taken from
+// the user's machine and forwarded to the server. Nothing the server needs
+// comes from a header: sign-in is OAuth.
+test('manifests: the MCP configs send no headers', () => {
   for (const rel of ['.mcp.json', 'agent-plugin/mcp.json']) {
-    const header = read(rel).mcpServers.melxis.headers?.['X-Melxis-Plugin'];
-    assert.equal(header, read('.claude-plugin/plugin.json').version, `${rel} X-Melxis-Plugin disagrees with the plugin version`);
+    const server = read(rel).mcpServers.melxis;
+    assert.equal(server.url, 'https://mcp.melxis.com', `${rel} points somewhere other than the Melxis server`);
+    assert.equal(server.headers, undefined, `${rel} sends headers`);
   }
 });
 

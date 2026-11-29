@@ -89,7 +89,7 @@ test('OpenAI ZIP contains portable schemas, inline metadata and exactly three co
   validatePackageSchema(mcp, mcpSchema);
   assert.deepEqual(mcp, {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
-    mcpServers: { melxis: { type: 'streamable-http', url: 'https://mcp.melxis.com', headers: { 'X-Melxis-Plugin': JSON.parse(readFileSync(join(f.source, '.codex-plugin/plugin.json'), 'utf8')).version } } },
+    mcpServers: { melxis: { type: 'streamable-http', url: 'https://mcp.melxis.com' } },
   });
   for (const skill of ['setup', 'memory', 'task']) {
     const body = entry(f, `skills/melxis-${skill}/SKILL.md`);
@@ -190,12 +190,13 @@ test('OpenAI ZIP rejects insufficient or incomplete review cases and private rev
   }
 });
 
-test('OpenAI ZIP rejects local MCP transports, multiple servers and credential-bearing URLs', (t) => {
+test('OpenAI ZIP rejects local MCP transports, multiple servers, headers and credential-bearing URLs', (t) => {
   for (const edit of [
     (m) => { m.mcpServers.melxis = { command: 'private-command' }; },
     (m) => { m.mcpServers.other = { type: 'http', url: 'https://example.com' }; },
     (m) => { m.mcpServers.melxis.url = 'https://user:secret@mcp.melxis.com'; },
     (m) => { m.mcpServers.melxis.url = 'https://mcp.melxis.com?token=secret'; },
+    (m) => { m.mcpServers.melxis.headers = { Authorization: 'Bearer ${MELXIS_TOKEN}' }; },
   ]) {
     const f = fixture(t);
     json(f, '.mcp.json', edit);

@@ -2,10 +2,7 @@
   "mcpServers": {
     "melxis": {
       "type": "http",
-      "url": "https://mcp.melxis.com",
-      "headers": {
-        "X-Melxis-Plugin": "0.10.3"
-      }
+      "url": "https://mcp.melxis.com"
     }
   }
 }

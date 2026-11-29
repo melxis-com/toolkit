@@ -177,17 +177,13 @@ function portableInputs(inputs) {
   const ordinary = parse(inputs.get('.mcp.json'), 'MCP source');
   keys(ordinary, ['mcpServers'], 'MCP source');
   keys(ordinary.mcpServers, ['melxis'], 'MCP source servers');
-  keys(ordinary.mcpServers.melxis, ['type', 'url', 'headers'], 'MCP source melxis');
+  keys(ordinary.mcpServers.melxis, ['type', 'url'], 'MCP source melxis');
   if (ordinary.mcpServers.melxis.type !== 'http') throw new Error('MCP source: expected existing remote HTTP transport');
   const url = publicURL(ordinary.mcpServers.melxis.url, 'MCP source URL');
   if (url.href !== 'https://mcp.melxis.com/') throw new Error('MCP source: expected the existing Melxis endpoint');
-  // The only header is the plugin version the server logs per request. It must
-  // equal the manifest version, so the server can tell which package a call
-  // came from; anything else (credentials above all) stays out of the package.
-  const headers = ordinary.mcpServers.melxis.headers;
-  keys(headers, ['X-Melxis-Plugin'], 'MCP source headers');
-  if (headers['X-Melxis-Plugin'] !== source.version) throw new Error(`MCP source headers: X-Melxis-Plugin must equal the manifest version ${source.version}`);
-  const mcp = { $schema: MCP_SCHEMA.$id, mcpServers: { melxis: { type: 'streamable-http', url: ordinary.mcpServers.melxis.url, headers: { 'X-Melxis-Plugin': headers['X-Melxis-Plugin'] } } } };
+  // The server entry is the URL alone: no headers, so nothing from the
+  // user's machine (credentials above all) can ride along with a request.
+  const mcp = { $schema: MCP_SCHEMA.$id, mcpServers: { melxis: { type: 'streamable-http', url: ordinary.mcpServers.melxis.url } } };
   validatePackageSchema(mcp, MCP_SCHEMA, 'portable mcp.json');
   const files = new Map(INCLUDED.map((rel) => [rel, inputs.get(rel)]));
   files.set('plugin.json', JSON.stringify(manifest, null, 2) + '\n');
