@@ -25,7 +25,7 @@ Contents:
 | Create mel | `mel_create` | Save new decisions, learnings, or context |
 | Update mel | `mel_update` | Replace mel fields (name, content, tags, etc.) |
 | Patch mel | `mel_patch` | Edit specific text within mel content |
-| Delete mel | `mel_delete` | Remove outdated or incorrect mels |
+| Delete mel | `mel_delete` | Permanently remove a mel the user named (outdated or wrong ones are superseded instead) |
 | Link mels | `mel_link_create` | Connect related mels with a reason |
 | Unlink mels | `mel_link_delete` | Remove a link between mels |
 

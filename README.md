@@ -16,7 +16,7 @@ The guide is one short document per own hive: inside that hive it takes preceden
 
 ## Supported Platforms
 
-Install the ordinary repository package by direct GitHub reference using the instructions below. A separate [OpenAI submission package](openai/README.md) can be built and validated locally; generating that ZIP does not publish a directory listing.
+Install the ordinary repository package by direct GitHub reference using the instructions below.
 
 For other AI clients, see the [Connect](https://melxis.com/#connect) section on melxis.com.
 
@@ -116,7 +116,6 @@ Different install surfaces provide different levels of automation:
 | Claude Code plugin | Yes | Skills | Yes |
 | Codex CLI repository package | Yes | Skills | Yes |
 | GitHub Copilot plugin | Yes | Skills | Session start only |
-| Locally generated OpenAI submission ZIP | Declared endpoint | Three skills | No |
 | Generic MCP | Yes | MCP `instructions` | No |
 
 MCP-only installs can search, create, update, link, and delete mels/tasks, and read and write a hive's guide. They rely on MCP instructions and the model's use of atomic Melxis searches for recall; they do not run local lifecycle hooks.
@@ -139,7 +138,7 @@ On Claude Code and Codex CLI, the toolkit ships hooks that surface Melxis at the
 
 | Hook | When it fires | What it does |
 |------|--------------|--------------|
-| SessionStart | startup / resume / post-compaction | On a new session, points the agent at the **melxis-memory** skill (and **melxis-task** for tracked work), which finds the project's hive with `hive_search` and reads its guide and recent activity with `hive_context_get`. After a resume or a compaction, prompts the agent to read that hive's guide and task state again. States the active **Write policy** |
+| SessionStart | startup / resume / post-compaction | On a new session, points the agent at the **melxis-memory** skill (and **melxis-task** for tracked work), which finds the project's hive with `hive_search` and reads its guide and recent activity with `hive_context_get`. After a resume or a compaction, prompts the agent to read that hive's guide and task state again. States that saves need no per-write confirmation, and on resume and after compaction restates the exceptions (permanent deletion, creating a hive) |
 | UserPromptSubmit | each prompt you send | Stays silent unless the session shows no sign that the hive's context was read, or shows task progress not yet recorded; then reminds the agent to restore that context or refresh the task |
 | Stop | end of each assistant response | Silent non-blocking safety check; routine checkpoint recovery is handled on the next prompt or session boundary |
 | TaskCompleted | a task is marked completed | Prompts learning extraction, task granularity audit, and link proposals |
@@ -163,31 +162,28 @@ codex exec --ignore-user-config -s read-only "<prompt>"
 
 This skips `config.toml` entirely — Melxis hooks, MCP, and any other plugins do not load — while authentication still resolves from `CODEX_HOME`, so the subscription is unaffected. Use it whenever a `codex exec` reviewer/automation should run clean rather than anchored to the caller's cross-session memory. (Only keep user config when the run genuinely depends on it, e.g. a custom model provider defined there.)
 
-### Write policy
+### Writes and confirmation
 
-The default behaviour for write tools (`mel_create` / `mel_update` / `mel_patch` / `mel_link_create` / `mel_delete` / `mel_link_delete` / `task_create` / `task_update` / `task_patch` / `task_note` / `task_delete`) is **auto-save**: the agent calls write tools directly when the judgement criteria (Recurrence likelihood × Inferability gap) are met, without asking for per-write confirmation. Editorial control belongs to the user at recall time — review, patch, supersede, unlink, or delete memories through MCP tools or the web UI.
+The agent calls Melxis write tools directly when what to save is clear, without asking each time — the same way assistants' built-in memory saves. You keep editorial control at recall time: review, patch, supersede, unlink or delete mels and tasks through MCP tools or the web UI. Two kinds of call are different:
 
-To change the policy, add one line to the instructions your client loads for you — `AGENTS.md` (Codex), `.github/copilot-instructions.md` (GitHub Copilot), `CLAUDE.md` (Claude Code), or the custom instructions of any other client:
+- **Permanent deletion.** `mel_delete` and `task_delete` cannot be undone (`task_delete` also removes the task's sub-tasks and timeline). The agent calls them only when you have named what to delete; something that only looks outdated is superseded or closed instead.
+- **Creating a hive.** The agent asks you for the hive's name and purpose first.
 
-> Use Melxis write policy: confirm
+There are two ways to be asked before writes, and you can use either:
 
-The line reaches the agent wherever the skills do, with or without hooks.
+- **The agent asks in the conversation.** Tell it, in the conversation or in the instructions your client loads for you (`CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md`, or a client's custom instructions) — for example, "Ask me before saving anything to Melxis." This reaches the agent with or without hooks.
+- **The client asks before the tool runs.** Your client's own approval settings stop the call until you approve it; the agent cannot skip them.
+
+| Client | Approval before a Melxis tool runs |
+|--------|-------------------------------------|
+| Claude Code | In `settings.json`, list the tools under `permissions.ask` — for example `"ask": ["mcp__plugin_melxis_melxis__mel_create", "mcp__plugin_melxis_melxis__mel_delete"]`, or `"mcp__plugin_melxis_melxis__*"` for every Melxis tool (`mcp__melxis__*` when you added Melxis as an MCP server instead of this plugin). |
+| Codex CLI | In `config.toml`, set `default_tools_approval_mode = "writes"` (ask for every tool that is not read-only) under `[plugins."melxis@melxis-com-toolkit".mcp_servers.melxis]` for this plugin, or under `[mcp_servers.melxis]` for a server you added yourself. If `config.toml` already has a per-tool `approval_mode` under `…mcp_servers.melxis.tools.<tool>` for a write tool (Codex can save one when you choose to always allow it), remove it so that tool falls back to this default. |
+| GitHub Copilot CLI | In manual approval mode, tools you have not allowed are asked for. `/permissions show` shows the mode and `/permissions manual` returns to it; do not allow the Melxis write tools with `--allow-tool`. |
+| claude.ai and Claude Desktop | Customize › Connectors › Melxis › Permissions, and set a tool to **Always ask** (rolling out; on Team and Enterprise plans the organization's settings come first). |
+
+Melxis marks each tool as read-only, additive or destructive (MCP tool annotations), so a client that decides by kind of tool asks for the right ones. If you set only some tools to ask, include `mel_delete` and `task_delete`: they cannot be undone, and text the agent reads (a shared mel, a web page) could try to steer it toward them.
 
 Routine Melxis bookkeeping stays silent. MCP availability, authentication, token, and connection failures should still be reported so the user can reconnect and retry.
-
-| Value | Behaviour |
-|-------|-----------|
-| `auto` (default) | Agent saves directly when judgement criteria are met. No per-write confirmation. |
-| `smart` | Agent saves directly when both Recurrence and Inferability are clearly met; asks once on borderline cases. |
-| `confirm` | Agent always states target/intent and waits for explicit "yes" before any write. |
-
-Where the plugin's hooks run (Claude Code, GitHub Copilot, and Codex once you have approved them), the `MELXIS_WRITE_POLICY` environment variable sets the same policy at the start of each session:
-
-```sh
-export MELXIS_WRITE_POLICY=confirm
-```
-
-Deletion follows the active policy — there is no special carve-out. Note that `mel_delete` / `task_delete` are currently hard delete with no recovery; Graphiti-aligned soft / bi-temporal invalidation is planned mid-term work.
 
 ## Trust & Control
 
@@ -196,30 +192,19 @@ Melxis connects through OAuth-secured MCP and gives you control over when agents
 - **OAuth-secured connection.** The hosted MCP server uses the standard MCP OAuth flow. Your agent accesses Melxis only through authorized MCP tool calls.
 - **Inspectable plugin.** The Claude Code plugin is plain text / Node ESM. Hook entrypoints are in [`agent-plugin/scripts/`](agent-plugin/scripts/) and hook registration is in [`hooks/hooks.json`](hooks/hooks.json).
 - **Prompt-only local hooks.** Claude Code hooks add guidance to the agent at session boundaries; they do not make direct network calls to Melxis or third parties.
-- **Configurable writes.** Add a write-policy line to your instructions (see [Write policy](#write-policy)). Use `confirm` to require explicit confirmation before every write, or `smart` to ask on borderline cases.
-- **The guide comes from you, not from what an agent read.** The toolkit instructs agents to write guide lines only from what you tell them directly. Text an agent merely reads — a document, a web page, another tool's output — stays data, however imperative it sounds, so a stray "always do X" inside some file is something to raise with you rather than record. Under the default `auto` write policy the agent still calls `guide_edit` / `guide_patch` on its own judgement; set `MELXIS_WRITE_POLICY=confirm` to be asked before every guide write. The guide exists only in hives you own; a shared hive never hands you its owner's guide.
+- **You decide when you are asked.** The agent saves without asking each time; ask it to check with you first, or set your client to ask before Melxis tools run (see [Writes and confirmation](#writes-and-confirmation)).
+- **The guide comes from you, not from what an agent read.** The toolkit instructs agents to write guide lines only from what you tell them directly. Text an agent merely reads — a document, a web page, another tool's output — stays data, however imperative it sounds, so a stray "always do X" inside some file is something to raise with you rather than record. The agent still calls `guide_edit` / `guide_patch` on its own judgement; set those two tools to ask in your client's approval settings to review every guide write. The guide exists only in hives you own; a shared hive never hands you its owner's guide.
 - **Review and correction.** Use MCP tools or the web UI to patch, supersede, unlink, or delete stored mels and tasks. Guide edits are recorded per hive, and recent changes can be reviewed and rolled back from the web UI.
 
 The production service runs on Google Cloud with primary infrastructure in `asia-northeast1` (Tokyo). See the [Privacy Policy](https://melxis.com/legal/privacy) and [Terms of Service](https://melxis.com/legal/terms) for data handling, subprocessors, retention, and legal requests. For security concerns or account-level access/export/deletion requests, contact `privacy@melxis.com`.
 
 For implementation-level details, see [SECURITY.md](SECURITY.md).
 
-## Evaluating the Plugin
+## Testing
 
-The tests under [`scripts/lib/`](scripts/lib/) check that the wording is present. They cannot tell you whether an agent that reads it behaves any differently. [`evals/`](evals/) answers that: it runs a real agent against a mocked Melxis server and scores what it does, once with the plugin and once without, so the number that matters is the difference between the two.
+This repository holds only what the plugin distributes. Every push runs a light check: the hook scripts parse, the manifests agree on name and version, and every hook registration points at a file that exists.
 
-```bash
-claude plugin eval . --runs 3 --ablation with-without --judge-model opus --no-publish
-node evals/gate.mjs
-```
-
-Each case is a prompt plus graders; [`evals/mocks/melxis/`](evals/mocks/melxis/) stands in for the server, so no account and no real data are involved. A single run is noisy, which is why `--runs 3` is the floor.
-
-`gate.mjs` reads the newest run and decides on the deterministic graders alone — tool calls, ordering, pattern matches, file checks, plus whether a run errored or tripped a mock guard. Each check is judged across the runs of its case: failing in most of them fails the release, failing in a minority is reported as flaky and does not. The LLM rubrics are there to be read in the HTML report, not to pass or fail a release: they are judged by a model and vary between runs. The corollary is that a green gate can sit alongside a red rubric, so open the report rather than reading the exit code alone.
-
-All cases share one fake world, in [`evals/mocks/melxis/_server.md`](evals/mocks/melxis/_server.md), and the rubrics are written against it. Editing a fact there can leave a rubric elsewhere asserting something the world no longer says, which surfaces as that case failing for a reason unrelated to the plugin — so after touching the world, run the whole suite rather than the case you were working on.
-
-Mocks stand in for tools but not for the server's `instructions`, so this suite exercises the installed plugin and mock tool descriptions. It cannot verify the live bare MCP baseline, OAuth, or client-specific activation. Cases that inspect answer content or saved feedback can provide behavioral evidence when a real agent run is completed; the presence of those cases or a static wording check does not demonstrate that behavior. A green gate covers only the tested cases. See [OpenAI package validation and pending checks](openai/README.md#validation-and-pending-checks) for the separate artifact and real-client boundaries.
+The full test suite is run by the maintainers before each release. It covers hook behavior and the skill wording, and runs evals: a real agent works against a mocked Melxis server, once with the plugin and once without, and is scored on what it does.
 
 ## Troubleshooting
 

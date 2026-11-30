@@ -51,7 +51,7 @@ A mel is not a transcript, work log, or task trace. Prefer a compact structure:
 ### After Creating a Mel — Propose Links
 
 1. `mel_search` with related keywords to find connection candidates
-2. Create links for connections you can justify in one sentence (the `reason` field) — under the `auto` write policy call `mel_link_create` directly; under `smart`/`confirm`, propose first
+2. Create links for connections you can justify in one sentence (the `reason` field) — call `mel_link_create` directly (propose first only if the user asked to be asked before saving)
 3. Skip links you cannot articulate a reason for — a weak link is worse than no link
 
 The memory graph grows through links (hub formation). When a mel collects many links, recurs in searches, or 3+ mels point at the same theme, flag it to the user as a **Map of Content (MOC) candidate**: sharpen the hub mel's name and summary to describe the theme it organizes — the map itself stays in the links, not in the content (MOCs are built dynamically from `mel_link_create` edges, never as static index mels).
@@ -86,7 +86,7 @@ Standard link-reason vocabulary (one per link): `supersedes` / `refines` / `cont
 
 ### Delete a mel
 
-Follows the active `MELXIS_WRITE_POLICY` (auto / smart / confirm) — same as create/update. Note: deletion is currently hard delete, so apply judgement before calling. Graphiti-aligned soft / bi-temporal invalidation is planned mid-term work.
+Permanent: call it only when the user has named the mel to delete. A mel that only looks outdated or wrong is superseded instead (a new mel that links to the old one with reason "supersedes"), which keeps its history. Graphiti-aligned soft / bi-temporal invalidation is planned mid-term work.
 
 ## When to Save
 

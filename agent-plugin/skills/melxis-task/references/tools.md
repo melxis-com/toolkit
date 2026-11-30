@@ -24,7 +24,7 @@ Contents:
 | Patch task | `task_patch` | Localized edits to task descriptions / handoff snapshots — an optional `status` can ride the same call |
 | Update task | `task_update` | Update title, priority, tags, links, a bare status, or the full description |
 | Note an event | `task_note` | Append one finding / question / blocker to the task's timeline without touching the description |
-| Delete task | `task_delete` | Remove a task — its timeline goes with it |
+| Delete task | `task_delete` | Permanently remove a task the user named — its sub-tasks and timeline go with it |
 
 ## Search filters and response shapes
 
@@ -74,7 +74,7 @@ Filtering out items follows the same pattern. Do not call `task_update` with a p
 task_delete(id: "<task-id>")
 ```
 
-Follows the active `MELXIS_WRITE_POLICY` (auto / smart / confirm) — same as create/update. Note: deletion is currently hard delete and takes the task's timeline with it, so extract what closure needs before deleting, and apply judgement (e.g., for `cancelled` work consider archive over delete; `conventions.md` beside this file shows one team's practice). Graphiti-aligned soft / bi-temporal invalidation is planned mid-term work.
+Permanent: it takes the task's sub-tasks and timeline with it. Call it only when the user has named the task to delete and knows its sub-tasks go too; extract what closure needs first, and for `cancelled` or finished work leave the task closed instead (`conventions.md` beside this file shows one team's practice). Graphiti-aligned soft / bi-temporal invalidation is planned mid-term work.
 
 ## Connecting Tasks and Knowledge
 

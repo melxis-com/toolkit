@@ -43,7 +43,7 @@ Read the task's \`timeline\` via \`task_get\` first — it is the trace to extra
 
 Search before writing when an existing mel may already cover the point. Skip if the completed work was trivial or no reusable feedback exists.
 
-Write behavior follows the active \`MELXIS_WRITE_POLICY\` (default \`auto\`).`
+Writes need no per-write confirmation unless the user asks for one; deletion waits for the user to name what goes.`
   );
 } catch (err) {
   logError('task-completed', err);

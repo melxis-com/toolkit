@@ -1,7 +1,6 @@
 .claude/
 .DS_Store
 node_modules/
-dist/
 
 # Editor temp / swap files
 *.swp
@@ -9,7 +8,3 @@ dist/
 *~
 .idea/
 .vscode/
-
-# plugin eval runs (claude plugin eval) — generated per run, never committed
-evals/results/
-evals/mocks/.replay/

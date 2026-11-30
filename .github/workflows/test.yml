@@ -1,15 +1,13 @@
 name: Test
 
-# Run the hook test suite on every push and pull request.
+# Checks that every push and pull request can run without the maintainers'
+# tooling: the hook entry points parse, every JSON file parses, the manifests
+# agree on name and version, and every hook registration points at a file that
+# exists. The full suite (hook behaviour, skill wording, evals) is run by the
+# maintainers before each release.
 #
-# The tests in scripts/lib/*.test.mjs are this repository's regression guard:
-# they pin the recall flow that the four session-start paths must agree on, the
-# tool-name matching that decides whether a session is nagged to recover
-# context, and the version agreement across the client manifests. Until
-# now nothing ran them automatically — a release could ship a drifted manifest
-# or a silently disabled hook as long as no one ran `node --test` by hand.
-#
-# No dependencies to install: the suite is pure Node stdlib (node:test).
+# No dependencies to install, and no script kept in the repository for it: this
+# repository holds only what the plugin distributes.
 
 on:
   push:
@@ -22,6 +20,12 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The hooks run under whatever Node the user's client provides: the
+        # oldest line the plugin supports plus a current LTS.
+        node: ['20.x', '22.x']
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -29,26 +33,119 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
-          # The hooks run under whatever Node the user's client provides, so
-          # test on the oldest line still receiving security updates plus the
-          # current LTS rather than pinning a single version.
           node-version: ${{ matrix.node }}
-
-      # The glob is left unquoted on purpose: `node --test` only learned to
-      # expand patterns itself in Node 22, so quoting it makes the command fail
-      # on older runtimes with "Could not find <literal pattern>". Letting the
-      # shell expand it passes the matched files as arguments and works on every
-      # version. The hooks run under whatever Node the user's client provides,
-      # so the test command has to be as portable as the hooks are.
-      - name: Run hook tests
-        run: node --test scripts/lib/*.test.mjs
 
       - name: Syntax-check the hook entry points
         run: |
-          for f in agent-plugin/scripts/*.mjs agent-plugin/scripts/lib/*.mjs scripts/*.mjs; do node --check "$f"; done
+          for f in agent-plugin/scripts/*.mjs agent-plugin/scripts/lib/*.mjs; do node --check "$f"; done
           sh -n agent-plugin/scripts/run-hook.sh
 
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ['20.x', '22.x']
+      - name: Check the manifests and hook registrations
+        shell: bash
+        run: |
+          node --input-type=module <<'EOF'
+          import { execFileSync } from 'node:child_process';
+          import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+          import { join } from 'node:path';
+
+          const failures = [];
+          const read = (rel) => JSON.parse(readFileSync(rel, 'utf8'));
+
+          // Every tracked JSON file parses. NUL-separated, so no path is quoted.
+          for (const rel of execFileSync('git', ['ls-files', '-z', '*.json'], { encoding: 'utf8' }).split('\0').filter(Boolean)) {
+            try { read(rel); } catch (error) { failures.push(`${rel}: ${error.message}`); }
+          }
+
+          // Every manifest names the same plugin at the same version.
+          const versions = {
+            '.claude-plugin/plugin.json': (m) => [m.name, m.version],
+            '.codex-plugin/plugin.json': (m) => [m.name, m.version],
+            'agent-plugin/plugin.json': (m) => [m.name, m.version],
+            '.claude-plugin/marketplace.json': (m) => [m.plugins[0].name, m.plugins[0].version],
+            '.agents/plugins/marketplace.json': (m) => [m.plugins[0].name, m.plugins[0].version],
+            '.github/plugin/marketplace.json': (m) => [m.plugins[0].name, m.plugins[0].version],
+          };
+          const [name, version] = versions['.claude-plugin/plugin.json'](read('.claude-plugin/plugin.json'));
+          if (typeof name !== 'string' || !name || !/^\d+\.\d+\.\d+/.test(version ?? '')) failures.push(`.claude-plugin/plugin.json: name ${name} and version ${version} must be set`);
+          for (const [rel, pick] of Object.entries(versions)) {
+            let n, v;
+            try { [n, v] = pick(read(rel)); } catch (error) { failures.push(`${rel}: no plugin entry to read (${error.message})`); continue; }
+            if (n !== name || v !== version) failures.push(`${rel}: ${n}@${v}, expected ${name}@${version}`);
+          }
+
+          // Every command of every hook registration names a script, and every
+          // script it names exists. Each command is checked on its own, so a
+          // broken PowerShell line is not covered by a working bash line.
+          const registrations = [
+            { rel: 'hooks/hooks.json', root: '.', fields: ['command'], pattern: /\$\{CLAUDE_PLUGIN_ROOT\}\/([A-Za-z0-9_.\/-]+\.(?:mjs|sh))/g },
+            { rel: 'agent-plugin/com.github.copilot/hooks/hooks.json', root: 'agent-plugin', fields: ['bash', 'powershell'], pattern: /\$[Rr]\/([A-Za-z0-9_.\/-]+\.(?:mjs|sh))/g },
+          ];
+          const commands = [];
+          for (const { rel, root, fields, pattern } of registrations) {
+            const entries = Object.values(read(rel).hooks ?? {}).flat().flatMap((e) => (e.hooks ? e.hooks : [e]));
+            if (!entries.length) failures.push(`${rel}: no hook registered`);
+            for (const [i, entry] of entries.entries()) {
+              for (const field of fields) {
+                if (typeof entry[field] !== 'string') { failures.push(`${rel}: hook ${i} has no ${field}`); continue; }
+                const targets = [...entry[field].matchAll(pattern)].map((m) => m[1]);
+                if (!targets.length) failures.push(`${rel}: hook ${i} ${field} names no script`);
+                for (const target of targets) {
+                  if (!existsSync(join(root, target))) failures.push(`${rel}: hook ${i} ${field}: ${target} does not exist`);
+                }
+                // The registered command itself runs in the next step, so the
+                // shim, the arguments and the client's form are the real ones.
+                if (field !== 'powershell') commands.push({ rel, field, command: entry[field] });
+              }
+            }
+          }
+          writeFileSync(join(process.env.RUNNER_TEMP, 'hook-commands.json'), JSON.stringify(commands));
+
+          if (failures.length) {
+            for (const failure of failures) console.error(failure);
+            process.exit(1);
+          }
+          console.log(`${name}@${version}: manifests agree, every JSON file parses, every hook script exists`);
+          EOF
+
+      # Parsing is not running: a missing import or an exception at load passes
+      # node --check. Every registered command runs once, as the client would run
+      # it (through run-hook.sh, with its arguments), on an empty event, in a
+      # throwaway HOME. It must exit 0, and the session-start command must hand
+      # over the session-start text in the form its client reads.
+      - name: Run each registered hook once
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/home"
+          mkdir -p "$HOME"
+          node --input-type=module <<'EOF'
+          import { execFileSync } from 'node:child_process';
+          import { readFileSync } from 'node:fs';
+          import { resolve } from 'node:path';
+
+          const commands = JSON.parse(readFileSync(`${process.env.RUNNER_TEMP}/hook-commands.json`, 'utf8'));
+          const env = { ...process.env, CLAUDE_PLUGIN_ROOT: resolve('.'), COPILOT_PLUGIN_ROOT: resolve('agent-plugin') };
+          let failed = false;
+          for (const { rel, field, command } of commands) {
+            const startup = /on_session_start\.mjs/.test(command);
+            let out;
+            try {
+              out = execFileSync('bash', ['-c', command], { env, input: startup ? '{"source":"startup"}' : '{}', encoding: 'utf8', timeout: 30000 });
+            } catch (error) {
+              console.error(`${rel} ${field}: exited ${error.status}: ${command}`);
+              failed = true;
+              continue;
+            }
+            if (!startup) continue;
+            // Copilot reads a JSON object with additionalContext; the others read plain text.
+            let text = out;
+            if (rel.includes('com.github.copilot')) {
+              try { text = JSON.parse(out).additionalContext; } catch { text = null; }
+            }
+            if (typeof text !== 'string' || !text.startsWith('## Melxis Session Bootstrap')) {
+              console.error(`${rel} ${field}: the session-start text did not come out`);
+              failed = true;
+            }
+          }
+          if (failed) process.exit(1);
+          console.log(`${commands.length} registered hook commands ran`);
+          EOF
