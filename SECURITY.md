@@ -26,13 +26,8 @@ This repository contains plugin manifests, skill definitions, and MCP configurat
 
 The Melxis MCP server (`mcp.melxis.com`) uses OAuth 2.1 for authentication. All communication is encrypted via TLS. For security concerns related to the MCP server itself, please contact security@melxis.com.
 
-## Local Hook Behavior
+## Local Behavior
 
-Hooks in this toolkit are plain Node ESM scripts under `agent-plugin/scripts/`, registered in `hooks/hooks.json` for Claude Code and Codex and in `agent-plugin/com.github.copilot/hooks/hooks.json` for GitHub Copilot.
-
-- Hook scripts do not call `mcp.melxis.com` or any third-party API directly.
-- Hook scripts do not create Melxis-owned local state directories such as `~/.melxis/`.
-- Hook scripts read the Claude Code harness-provided transcript path only to derive prompt-time reminders, then emit text back to the harness.
-- Hook scripts use Node stdlib only; no native dependencies, shell utilities, `jq`, or Python runtime are required.
+This toolkit ships no scripts and registers no lifecycle hooks. What a client installs is Markdown (skills) and JSON (manifests and the MCP configuration), so nothing from the toolkit runs on your machine or creates local state.
 
 Data reaches Melxis when the agent or user calls MCP tools through the OAuth-authenticated MCP connection.

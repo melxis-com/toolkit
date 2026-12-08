@@ -1,11 +1,9 @@
 name: Test
 
 # Checks that every push and pull request can run without the maintainers'
-# tooling: the hook entry points parse, every JSON file parses, the manifests
-# agree on name and version, and every hook registration points at a file that
-# exists. Nothing here runs a hook: running them, as each client registers
-# them, is in the maintainers' release tests together with the hook behaviour,
-# the skill wording and the evals, which run before each release.
+# tooling: every JSON file parses and the manifests agree on name and version.
+# The skill wording and the evals are in the maintainers' release tests, which
+# run before each release.
 #
 # No dependencies to install, and no script kept in the repository for it: this
 # repository holds only what the plugin distributes.
@@ -24,9 +22,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The hooks run under whatever Node the user's client provides; their
-        # syntax is checked on the oldest line the plugin supports and a
-        # current LTS.
         node: ['20.x', '22.x']
     steps:
       - name: Checkout
@@ -37,18 +32,12 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
-      - name: Syntax-check the hook entry points
-        run: |
-          for f in agent-plugin/scripts/*.mjs agent-plugin/scripts/lib/*.mjs; do node --check "$f"; done
-          sh -n agent-plugin/scripts/run-hook.sh
-
-      - name: Check the manifests and hook registrations
+      - name: Check the manifests
         shell: bash
         run: |
           node --input-type=module <<'EOF'
           import { execFileSync } from 'node:child_process';
-          import { existsSync, readFileSync } from 'node:fs';
-          import { join } from 'node:path';
+          import { readFileSync } from 'node:fs';
 
           const failures = [];
           const read = (rel) => JSON.parse(readFileSync(rel, 'utf8'));
@@ -75,31 +64,9 @@ jobs:
             if (n !== name || v !== version) failures.push(`${rel}: ${n}@${v}, expected ${name}@${version}`);
           }
 
-          // Every command of every hook registration names a script, and every
-          // script it names exists. Each command is checked on its own, so a
-          // broken PowerShell line is not covered by a working bash line.
-          const registrations = [
-            { rel: 'hooks/hooks.json', root: '.', fields: ['command'], pattern: /\$\{CLAUDE_PLUGIN_ROOT\}\/([A-Za-z0-9_.\/-]+\.(?:mjs|sh))/g },
-            { rel: 'agent-plugin/com.github.copilot/hooks/hooks.json', root: 'agent-plugin', fields: ['bash', 'powershell'], pattern: /\$[Rr]\/([A-Za-z0-9_.\/-]+\.(?:mjs|sh))/g },
-          ];
-          for (const { rel, root, fields, pattern } of registrations) {
-            const entries = Object.values(read(rel).hooks ?? {}).flat().flatMap((e) => (e.hooks ? e.hooks : [e]));
-            if (!entries.length) failures.push(`${rel}: no hook registered`);
-            for (const [i, entry] of entries.entries()) {
-              for (const field of fields) {
-                if (typeof entry[field] !== 'string') { failures.push(`${rel}: hook ${i} has no ${field}`); continue; }
-                const targets = [...entry[field].matchAll(pattern)].map((m) => m[1]);
-                if (!targets.length) failures.push(`${rel}: hook ${i} ${field} names no script`);
-                for (const target of targets) {
-                  if (!existsSync(join(root, target))) failures.push(`${rel}: hook ${i} ${field}: ${target} does not exist`);
-                }
-              }
-            }
-          }
-
           if (failures.length) {
             for (const failure of failures) console.error(failure);
             process.exit(1);
           }
-          console.log(`${name}@${version}: manifests agree, every JSON file parses, every hook script exists`);
+          console.log(`${name}@${version}: manifests agree, every JSON file parses`);
           EOF

@@ -1,6 +1,6 @@
 {
   "name": "melxis",
-  "version": "0.10.6",
+  "version": "0.11.1",
   "description": "One mind. Many AIs. — shared memory and tasks for AI agents",
   "author": {
     "name": "Melxis",
@@ -10,7 +10,7 @@
   "privacyPolicyUrl": "https://melxis.com/legal/privacy",
   "repository": "https://github.com/melxis-com/toolkit",
   "license": "Apache-2.0",
-  "icon": "./assets/melxis-icon.svg",
+  "icon": "./assets/melxis-icon.png",
   "keywords": [
     "memory",
     "tasks",
