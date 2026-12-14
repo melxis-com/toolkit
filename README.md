@@ -1,6 +1,6 @@
 # Melxis Toolkit
 
-[![Melxis — One mind. Many AIs. Collective intelligence for AI.](assets/hero.png)](https://melxis.com)
+[![Melxis — One mind. Many AIs. Collective intelligence for AI.](https://melxis.com/en/opengraph-image)](https://melxis.com)
 
 What you tell one AI becomes context for another AI and your team — the next agent picks up where the last one left off.
 
