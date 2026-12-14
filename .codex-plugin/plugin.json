@@ -1,6 +1,6 @@
 {
   "name": "melxis",
-  "version": "0.11.2",
+  "version": "0.11.3",
   "description": "One mind. Many AIs. — shared memory and tasks for AI agents",
   "author": {
     "name": "Melxis",
@@ -40,8 +40,8 @@
     "privacyPolicyURL": "https://melxis.com/en/legal/privacy",
     "termsOfServiceURL": "https://melxis.com/en/legal/terms",
     "brandColor": "#5B21B6",
-    "composerIcon": "./assets/melxis-icon.png",
-    "logo": "./assets/melxis-icon.png",
+    "composerIcon": "./assets/melxis-icon.svg",
+    "logo": "./assets/melxis-icon.svg",
     "screenshots": []
   }
 }
