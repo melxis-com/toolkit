@@ -18,30 +18,47 @@ Contents:
 | Action | Tool | When to Use |
 |--------|------|-------------|
 | Find hives | `hive_search` | Locate the right namespace before reading or writing |
-| Search tasks | `task_search` | Find tasks by keyword, status, tags, or owner |
+| Search tasks | `task_search` | Find tasks by keyword, status, or tags |
 | Get task | `task_get` | Retrieve full detail of a task (description, `timeline`, resolved `related_tasks` / `related_mels`, sub_tasks) |
 | Create task | `task_create` | Plan multi-step work across sessions |
 | Patch task | `task_patch` | Localized edits to task descriptions / handoff snapshots — an optional `status` can ride the same call |
 | Update task | `task_update` | Update title, priority, tags, links, a bare status, or the full description |
-| Note an event | `task_note` | Append one finding / question / blocker to the task's timeline without touching the description |
+| Note an event | `task_note` | Append one finding / question / blocker / answer to the task's timeline without touching the description |
+| Show the task board | `task_board` | The person wants to see their tasks or take stock — tasks grouped by status. Not on every turn |
 | Delete task | `task_delete` | Permanently remove a task the user named — its sub-tasks and timeline go with it |
 
+## Planning tasks
+
+- **Split implementation from verification when verification outlives coding**: if dogfood, real-client behavior, release readiness, external environment checks, or user-reported observations remain after code/tests pass, close the implementation task and create a separate verification task with `related_task_ids` pointing to the implementation task. When useful, read-modify-write the implementation task's `related_task_ids` back to the verification task; do not rely on description-only references. Do not split routine unit tests, lint, or same-session checks into separate tasks.
+- **Use sub-tasks for independently resumable next actions**: if a next action can be picked up in a later session, has its own completion condition, or can be owned/reviewed separately, create it as a sub-task instead of adding another bullet to the parent description. Do not create sub-tasks for ephemeral single-session steps such as "open file", "run test", or "inspect diff".
+- **Priority is engagement, not importance** (GTD-style "engage" layer): priority signals when you intend to act. `urgent` / `high` / `normal` mean it belongs on the active radar; `low` is a Someday/Maybe parking lot for ideas you may revisit but are not committing to now.
+
 ## Search filters and response shapes
+
+```
+task_search(hive_id: "<hive-id>")
+task_search(hive_id: "<hive-id>", status: "in_progress")
+task_search(hive_id: "<hive-id>", query: "auth migration")
+task_search(hive_id: "<hive-id>", parent_task_id: "root")
+task_search(hive_id: "<hive-id>", sort: "recency", limit: 10)     # the thread you last worked on
+task_search(hive_id: "<hive-id>", updated_after: "2026-09-01T00:00:00Z", updated_before: "2026-09-08T00:00:00Z")  # what moved in a period
+task_search(hive_id: "<hive-id>", ids: ["<id1>", "<id2>", ...])  # batch hydrate
+```
 
 `ids` resolves a known list (e.g. `related_task_ids`) in one round-trip — up to 50 IDs per call. Use `task_get` only when you need the full description or the timeline of a single task.
 
 Supports filtering by:
 - `query` — keyword match on title and description; several words are OR-matched, so split what you are after into keywords rather than sending one long phrase
-- `status` — `pending`, `in_progress`, `completed`, `cancelled`
+- `status` — `pending`, `in_progress`, `needs_you` (a question waits for the person), `waiting` (the work waits on something outside it), `completed`, `cancelled`
 - `tags` — AND match on tag list
-- `owner` — filter by assignee
+- `owner` — the older free-text label, kept for reading only (who works on a task is `assignee`)
 - `parent_task_id` — use `"root"` for top-level tasks only, or a task ID for sub-tasks
 - `created_after` / `created_before` — when the task was created; `updated_after` / `updated_before` — when Melxis last recorded a change to it (a `task_note` counts; the time is the write, not the work). Only the latest write is compared, so a task that moved last week and again this week falls out of last week's window. ISO 8601 timestamps, combined as AND with the other filters. This is how "what has moved since Monday" is answered — by period, not by scanning descriptions; for what happened inside a task during a period, read its `timeline` and the `created_at` of each entry.
 
 ### Response format
 
-- `task_search` → `[{id, hive_id, parent_task_id, title, status, priority, owner, tags, related_mel_ids, related_task_ids, updated_at}]`
-- `task_get` → `{..., description, timeline: [{id, created_at, actor_user_id, kind, fields, content | null, payload | null, payload_clipped?}], timeline_truncated, related_tasks, related_mels, sub_tasks?}` — `kind` is a server event (`created`, `updated`, …) or an agent entry (`note` / `question` / `blocker`); `fields` is always an array (empty for notes); `content` carries the note text, `payload` the server-written change; only `payload_clipped` is omitted when nothing was clipped
+- `task_search` → `[{id, hive_id, parent_task_id, title, status, priority, owner, assignee, tags, related_mel_ids, related_task_ids, updated_at}]` — `assignee` is `{type: "user" | "agent", id, name, me}` or `null`; `me` is true when it is you or the person you work with
+- `task_get` → `{..., description, status, open_question, done_criteria, assignee, claimed_at, outcomes, timeline: [{id, created_at, actor, kind, fields, content | null, payload | null, question_state?, payload_clipped?}], timeline_truncated, related_tasks, related_mels, sub_tasks?}` — `open_question` is the question still waiting for an answer (`{id, content, options, addressee: {user_id, name, me}, actor, created_at}`) or `null`; `actor` is who wrote the entry, a user (a person) or an agent (an AI connection the person authorized), with a name; `kind` is a server event (`created`, `updated`, …) or an agent entry (`note` / `question` / `blocker` / `answer`); a question carries `question_state` — `open`, `answered` or `replaced`; `fields` is always an array (empty for notes); `content` carries the note text, `payload` the server-written change; only `payload_clipped` is omitted when nothing was clipped
 
 ## Get Task Detail
 
@@ -99,3 +116,5 @@ Use `related_mel_ids` when creating tasks to link them to the decisions and cont
 | `Authentication required` | Not authenticated | Guide user through OAuth flow |
 | `No write access to hive` | Viewer role on this hive | Check role with `hive_search` |
 | `Item limit reached` | Account task quota exceeded | Inform user of plan limits |
+| `This task is already assigned to …` | Someone else has the task | Leave it to them and tell the person who has it; take it over only when the person you work with asks |
+| `needs_you is set by asking …` | `needs_you` without an open question | Write the question with `task_note(kind: "question")` instead |

@@ -84,13 +84,15 @@ Start a fresh agent session and ask it to set up Melxis, for example:
 Set up Melxis.
 ```
 
-The `melxis-setup` skill checks the connection with one read-only call, then offers to add one line to your own instruction file (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or `~/.copilot/copilot-instructions.md`; on Codex, `~/.codex/AGENTS.override.md` instead when that file has text, since Codex then reads only the override):
+The `melxis-setup` skill checks the connection with one read-only call, then offers to add a few lines to your own instruction file (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or `~/.copilot/copilot-instructions.md`; on Codex, `~/.codex/AGENTS.override.md` instead when that file has text, since Codex then reads only the override):
 
 ```text
-Melxis: At session start, after resume and after compaction, use the melxis-memory skill.
+Melxis:
+- Use the melxis-memory skill at session start, after a resume, clear or compaction, and whenever a new request, instruction or decision comes in, even mid-task.
+- Use the melxis-task skill when work takes several steps or carries over to another session, and when it is verified, blocked, handed over or done.
 ```
 
-It writes the line only if you agree, adds it once, and changes nothing else in the file. The line is what opens the memory skill when a session starts, resumes or is compacted; the skill decides what to read from there. If anything fails, see [Troubleshooting](#troubleshooting).
+It writes them only if you agree, and changes nothing else in the file. If the file already has an earlier version of these lines (they always start with `Melxis:`), it shows you both and replaces the old ones only if you agree. The lines are what open the memory skill when a session starts, resumes or is compacted and whenever new instructions come in, and the task skill when work runs over several steps; the skills decide what to read from there. If anything fails, see [Troubleshooting](#troubleshooting).
 
 That's it. Depending on the client surface, Melxis can guide the agent to:
 
@@ -130,13 +132,13 @@ A hive's **guide** is not part of this table — it lives in Melxis, not in the 
 
 This toolkit exposes three skills:
 
-- **[melxis-setup](agent-plugin/skills/melxis-setup/SKILL.md)** — Check the connection and, with your consent, add the session line to your instruction file
+- **[melxis-setup](agent-plugin/skills/melxis-setup/SKILL.md)** — Check the connection and, with your consent, add the Melxis lines to your instruction file
 - **[melxis-memory](agent-plugin/skills/melxis-memory/SKILL.md)** — Apply relevant own/shared knowledge, recall reasoning, capture or refine mels, and maintain your own guide
 - **[melxis-task](agent-plugin/skills/melxis-task/SKILL.md)** — Continue tracked work, preserve progress and timelines, and extract reusable lessons when work closes
 
 Before answering about a project's work or saving anything, the memory skill finds the project's hive with `hive_search` and reads its guide and recent activity with `hive_context_get`; after a resume or a compaction it reads them again.
 
-Each skill is self-contained. The bare MCP path carries its own server guidance and does not require any local file. Setup is an explicit connection workflow, not something that runs every session; it offers the user one line for their custom instructions so the hive is read before work begins. Skill descriptions and MCP guidance encourage relevant use; real-client activation and successful knowledge application must be tested separately.
+Each skill is self-contained. The bare MCP path carries its own server guidance and does not require any local file. Setup is an explicit connection workflow, not something that runs every session; it offers the user a few lines for their custom instructions so the hive is read before work begins and multi-step work is tracked. Skill descriptions and MCP guidance encourage relevant use; real-client activation and successful knowledge application must be tested separately.
 
 ## Headless `codex exec` runs
 
